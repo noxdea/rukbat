@@ -4,6 +4,11 @@ module Rukbat
   class GridView < Zaniah::UI::Component
     UI = Zaniah::UI
     MAX_FILL_CELLS = 100_000
+    ENTRY_MOVES = {"enter" => :next_option, "shift-enter" => :previous_option,
+      "tab" => :next_column, "shift-tab" => :previous_column}.freeze
+    ARROW_MOVES = {"up" => :previous_option, "down" => :next_option,
+      "left" => :previous_column, "right" => :next_column}.freeze
+    private_constant :ENTRY_MOVES, :ARROW_MOVES
 
     attr_reader :grid, :formula_field, :active_cell, :status, :completion_session,
       :completion_candidate, :validation_min_field, :validation_max_field
@@ -14,7 +19,8 @@ module Rukbat
       @active_cell, @status = [1, 1], "Ready"
       @rendered_cells = {}
       @editing_cell = @inline_buffer = @inline_editor = nil
-      @inline_focus_pending = false
+      @typing = false # The edit replaced the cell by typing, so arrow keys leave it.
+      @entry_column = @focus_next = nil
       @formula_field = UI::TextField.new("")
       @formula_field.on_change do |text, cx|
         update_completion(text)
@@ -109,11 +115,9 @@ module Rukbat
 
     def request_layout(cx)
       @rendered_cells_used = {}
+      settle_focus(cx.dispatcher)
       layout = super
-      if @inline_focus_pending && @inline_editor&.focus_handle
-        cx.dispatcher.focus(@inline_editor.focus_handle)
-        @inline_focus_pending = false
-      end
+      select_first_cell(cx.dispatcher)
       layout
     ensure
       if @rendered_cells_used
@@ -217,16 +221,20 @@ module Rukbat
     end
 
     def handle_shortcut(event, window)
+      settle_focus(window.dispatcher)
+      case event
+      when Zaniah::Input::TextInput then return type_into_cell(event.text, window)
+      when Zaniah::Input::Composition then return !event.text.empty? && type_into_cell("", window)
+      end
       return false unless event.is_a?(Zaniah::Input::KeyDown)
 
-      if @editing_cell
-        case event.keystroke.to_s
-        when "enter" then return commit_inline_edit
-        when "esc", "escape" then return cancel_inline_edit
-        end
+      key = event.keystroke.to_s
+      return cancel_inline_edit if @editing_cell && %w[esc escape].include?(key)
+      if (move = entry_move(key, window.dispatcher.focused))
+        return finish_entry(key, move, window.dispatcher)
       end
 
-      case event.keystroke.to_s
+      case key
       when "ctrl-s", "cmd-s" then save
       when "ctrl-z", "cmd-z"
         return false if focused_text_field?(window)
@@ -240,6 +248,8 @@ module Rukbat
       when "delete", "backspace"
         return false unless grid_focused?(window)
         clear_selection
+      when "space" # Arrives before its text and would otherwise reopen the old input.
+        return type_into_cell("", window)
       else return false
       end
       true
@@ -265,9 +275,73 @@ module Rukbat
 
     private
 
+    def entry_move(key, focused)
+      return unless focused
+
+      in_formula_bar = focused.equal?(@formula_field.focus_handle)
+      in_cell = @editing_cell && focused.equal?(@inline_editor.focus_handle)
+      if in_cell && ARROW_MOVES.key?(key)
+        ARROW_MOVES[key] if @typing && !@inline_buffer.to_s.start_with?("=")
+      elsif in_cell || (in_formula_bar && (@editing_cell || key == "enter")) ||
+          (@entry_column && focused.equal?(@grid.focus_handle))
+        ENTRY_MOVES[key]
+      end
+    end
+
+    # Commits what is being entered and moves on. Enter returns to the column
+    # where a run of Tabs started.
+    def finish_entry(key, move, dispatcher)
+      editor = dispatcher.focused.equal?(@formula_field.focus_handle) ? @formula_field : @inline_editor
+      start = @entry_column
+      done = if @editing_cell then commit_inline_edit
+      elsif editor.equal?(@formula_field) then apply_edit
+      else true
+      end
+      if done
+        editor = @grid
+        dispatcher.focus(@grid.focus_handle)
+        column = @active_cell[1]
+        dispatcher.perform(move)
+        if key.end_with?("tab")
+          @entry_column = start || column
+        elsif start && key.end_with?("enter")
+          (@active_cell[1] - start).times { dispatcher.perform(:previous_column) }
+        end
+      end
+      # The window still dispatches this key, which must not reopen the cell or leave the grid.
+      dispatcher.focus(nil)
+      @focus_next = editor
+      done
+    end
+
+    # Lets a user type as soon as the window opens.
+    def select_first_cell(dispatcher)
+      return if @first_cell_selected
+
+      @first_cell_selected = true
+      return if dispatcher.focused || !@grid.selection.empty?
+
+      dispatcher.focus(@grid.focus_handle)
+      %i[next_column next_option].each { |move| dispatcher.perform(move) }
+    end
+
+    def settle_focus(dispatcher)
+      @focus_next = @inline_editor if @editing_cell && dispatcher.focused && dispatcher.focused.equal?(@grid.focus_handle)
+      target, @focus_next = @focus_next, nil
+      dispatcher.focus(target.focus_handle) if target&.focus_handle
+    end
+
     def grid_area_size
       bounds = @grid_area&.layout_node&.bounds
       Zaniah::Size.new(bounds.width, bounds.height) if bounds && bounds.width.positive? && bounds.height.positive?
+    end
+
+    def type_into_cell(text, window)
+      return false if @editing_cell || !grid_focused?(window)
+      return paste(text) if text.match?(/[\t\r\n]/)
+
+      begin_edit(*@active_cell, @cx, input: "")
+      @typing = true
     end
 
     def apply_whole_number_validation
@@ -673,12 +747,13 @@ module Rukbat
         return
       end
       @active_cell = [row, column]
+      @entry_column = nil
       sync_formula_field unless @editing_cell == @active_cell
       update_status(area)
       cx.window.request_frame if cx.respond_to?(:window)
     end
 
-    def begin_edit(row, column, cx)
+    def begin_edit(row, column, cx, input: @workbook.input_at(row, column))
       return if row.zero? || column.zero?
       return if @editing_cell == [row, column]
       return unless commit_inline_edit if @editing_cell && @editing_cell != [row, column]
@@ -686,7 +761,8 @@ module Rukbat
       @active_cell = [row, column]
       sync_formula_field
       @editing_cell = [row, column]
-      @inline_buffer = Zaniah::TextBuffer.new(@workbook.input_at(row, column).to_s.encode(Encoding::UTF_8))
+      @typing = false
+      @inline_buffer = Zaniah::TextBuffer.new(input.to_s.encode(Encoding::UTF_8))
       @inline_editor = Zaniah::Text.new(@inline_buffer.to_s, size: 12, color: cx.theme.colors.text, wrap: :none)
         .editable(@inline_buffer)
         .style(width: percent(100), height: percent(100), padding: [0, 4])
@@ -696,9 +772,9 @@ module Rukbat
           cx.window.request_frame
         end
       @inline_editor.selection = Zaniah::TextSelection.new(@inline_buffer.bytesize)
-      @inline_focus_pending = true
+      @inline_editor.focus_handle.context[:in_grid] = false # Its keys edit text instead of moving through the grid.
       @rendered_cells.delete_if { |key, _cell| key[0] == @workbook.active_sheet && key[1] == row && key[2] == column }
-      cx.dispatcher.focus(@formula_field.focus_handle) if @formula_field.focus_handle
+      cx.dispatcher.focus(@inline_editor.focus_handle)
       request_frame
     end
 
@@ -709,7 +785,6 @@ module Rukbat
       value = CSVFile.parse_cell(@inline_buffer.to_s)
       value.nil? ? @workbook.clear(row, column) : @workbook.set(row, column, value)
       @editing_cell = @inline_buffer = @inline_editor = nil
-      @inline_focus_pending = false
       @status = "Applied #{cell_address(row, column)}"
       @rendered_cells.delete_if { |key, _cell| key[0] == @workbook.active_sheet && key[1] == row && key[2] == column }
       sync_formula_field
@@ -727,7 +802,6 @@ module Rukbat
 
       row, column = @editing_cell
       @editing_cell = @inline_buffer = @inline_editor = nil
-      @inline_focus_pending = false
       @rendered_cells.delete_if { |key, _cell| key[0] == @workbook.active_sheet && key[1] == row && key[2] == column }
       sync_formula_field
       @cx&.dispatcher&.focus(@grid.focus_handle)

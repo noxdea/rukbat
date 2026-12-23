@@ -66,9 +66,9 @@ rukbat data.tsv
 rukbat --tsv data.txt
 ```
 
-Select cells with the mouse or arrow keys. Double-click or press Enter to edit
-in place; Enter commits and Escape cancels. To edit through the formula bar,
-enter a value or formula and choose **Apply**.
+Select cells with the mouse or arrow keys and type to fill them. Enter commits
+and moves down, Tab commits and moves right, and Escape cancels. Double-click or
+press Enter to edit what a cell holds, in place or through the formula bar.
 
 For a first calculation, enter `12` in A1, `30` in A2, and `=SUM(A1:A2)` in B1.
 B1 displays `42` and updates when an input changes. Select A1:A2 to see its

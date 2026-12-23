@@ -28,10 +28,16 @@ comments are not copied. One copied cell fills the whole selected range; any
 other paste starts at the top-left selected cell and overwrites it, including
 with blanks. Delete or Backspace clears the selected inputs.
 
-Double-click or press Enter to start an inline edit. Enter commits and Escape
-cancels. The formula bar shows the stored input, including the leading `=` for
-a formula, while the grid shows its calculated result. Choose **Apply** to
-commit the formula bar. A blank input clears the cell.
+Start typing to replace the selected cell, or double-click it or press Enter to
+edit what it holds. Enter commits and moves down, and Tab commits and moves
+right; add Shift to go the other way. Enter after a run of Tabs starts the next
+row in the column where the run began. While you replace a cell with a value,
+the arrow keys commit it too; in formulas and existing inputs they move the
+caret. Escape cancels.
+
+The formula bar shows the stored input, including the leading `=` for a
+formula, while the grid shows its calculated result. Press Enter or choose
+**Apply** to commit the formula bar. A blank input clears the cell.
 
 Select a range to see its count, numeric count, sum, and average in the status
 bar. Error messages also appear there. An invalid formula or input-validation
@@ -157,7 +163,10 @@ panes. Switching sheets clears the current filter.
 | Action | Shortcut |
 | --- | --- |
 | Move through the grid | Arrow keys |
-| Start / commit an inline edit | Enter |
+| Replace the selected cell | Type its new value |
+| Edit the selected cell | Enter |
+| Commit an edit and move down / up | Enter / Shift+Enter |
+| Commit an edit and move right / left | Tab / Shift+Tab |
 | Cancel an inline edit | Escape |
 | Copy / cut / paste the selected range (desktop) | Ctrl+C / Ctrl+X / Ctrl+V, or Cmd on macOS |
 | Clear the selected range | Delete / Backspace |

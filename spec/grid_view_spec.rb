@@ -35,7 +35,7 @@ RSpec.describe Rukbat::GridView do
     window.input(Zaniah::Input::KeyDown.new("enter", false))
 
     expect(workbook.input_at(1, 1)).to eq("original updated")
-    expect(view.formula_field.value).to eq("original updated")
+    expect(view.active_cell).to eq([2, 1])
     expect(view.instance_variable_get(:@editing_cell)).to be_nil
 
     view.__send__(:begin_edit, 1, 2, context)
@@ -138,6 +138,127 @@ RSpec.describe Rukbat::GridView do
       expect(view.status).to eq("The clipboard has no text")
       expect(workbook.input_at(1, 1)).to eq(1)
     end
+  end
+
+  describe "typing into the grid" do
+    let(:workbook) { Rukbat::Workbook.from_rows([["old", "=1+2"]]) }
+    let(:view) { described_class.new(workbook) }
+    let(:window) { Zaniah::Platform::Headless::Window.new(width: 800, height: 600) }
+
+    before do
+      window.on_input { |event| view.handle_shortcut(event, window) }
+      frame
+      press("down")
+    end
+
+    after { window.close }
+
+    def frame = window.render(view, present: false)
+    def press(key) = window.input(Zaniah::Input::KeyDown.new(key, false))
+    def inputs(rows, columns) = rows.map { |row| columns.map { |column| workbook.input_at(row, column) } }
+
+    def type(text)
+      text.each_char do |character|
+        press(character == " " ? "space" : character)
+        window.input(Zaniah::Input::TextInput.new(character))
+      end
+    end
+
+    [true, false].each do |frames|
+      it "enters a table with Tab and Enter #{frames ? "across frames" : "before the next frame"}" do
+        %w[a tab 1 tab tab d enter b tab 2 shift-enter old].each do |step|
+          step.length > 2 ? press(step) : type(step) unless step == "old"
+          frame if frames
+        end
+
+        expect(inputs(1..3, 1..4)).to eq([["old", "=1+2", nil, nil], ["a", 1, nil, "d"], ["b", 2, nil, nil]])
+        expect(view.active_cell).to eq([2, 1])
+        expect(view.instance_variable_get(:@editing_cell)).to be_nil
+      end
+    end
+
+    it "replaces the cell, keeps spaces, and leaves it with the arrow keys" do
+      press("up")
+      type(" x y")
+      press("right")
+      type("7")
+      press("down")
+
+      expect(inputs(1..1, 1..2)).to eq([[" x y", 7]])
+      expect(view.active_cell).to eq([2, 2])
+      workbook.undo
+      expect(workbook.input_at(1, 2)).to eq("=1+2")
+    end
+
+    it "moves the caret with the arrow keys in a formula and in an existing input" do
+      type("=2")
+      press("left")
+      type("1")
+      press("enter")
+      press("up")
+      press("enter")
+      press("left")
+      type("0")
+      press("enter")
+
+      expect(workbook.input_at(2, 1)).to eq("=102")
+    end
+
+    it "keeps an invalid entry open after Tab and accepts the correction" do
+      type("=1+")
+      press("tab")
+      expect(view.status).to include("invalid formula")
+      expect(view.instance_variable_get(:@editing_cell)).to eq([2, 1])
+
+      type("2")
+      press("tab")
+      expect([workbook[2, 1], view.active_cell]).to eq([3, [2, 2]])
+    end
+
+    it "starts an entry from an input method" do
+      window.input(Zaniah::Input::Composition.new("にほん", [3, 0]))
+      window.input(Zaniah::Input::Composition.new("", [0, 0]))
+      window.input(Zaniah::Input::TextInput.new("日本"))
+      press("enter")
+
+      expect(workbook.input_at(2, 1)).to eq("日本")
+    end
+
+    it "pastes multi-cell text that a terminal sends as input" do
+      window.input(Zaniah::Input::TextInput.new("1\t2\n3\t4"))
+
+      expect(inputs(2..3, 1..2)).to eq([[1, 2], [3, 4]])
+    end
+
+    it "applies the formula bar with Enter and leaves other fields alone" do
+      window.dispatcher.focus(view.formula_field.focus_handle)
+      type("=6*7")
+      press("enter")
+      expect([workbook[2, 1], view.active_cell]).to eq([42, [3, 1]])
+
+      frame
+      field = view.instance_variable_get(:@find_field)
+      window.dispatcher.focus(field.focus_handle)
+      type("q")
+      expect([field.value, workbook.input_at(3, 1)]).to eq(["q", nil])
+    end
+  end
+
+  it "lays the grid out for the space it has, so that the selected cell stays visible" do
+    app = Zaniah::App.new
+    view = described_class.new(Rukbat::Workbook.new)
+    window = app.open_window(backend: :headless, width: 800, height: 600) { view }
+    2.times { window.tick }
+    30.times { window.input(Zaniah::Input::KeyDown.new("down", false)) }
+    window.tick
+
+    area = view.grid.layout_node.bounds
+    expect(area.bottom).to be <= 600
+    expect(view.grid.visible_rows).to cover(view.active_cell[0])
+    expect(view.grid.scroll_state.viewport_size.height).to be < area.height
+  ensure
+    window&.close
+    app&.executor&.shutdown
   end
 
   it "keeps long text inside its cell" do

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Start typing to replace the selected cell, and commit with Enter, Tab, or an arrow key to move to the next one. The first cell is selected when the window opens.
 - Show text in desktop windows, which were drawn without any.
+- Stop Enter from reopening the cell it has just committed, and apply the formula bar with Enter.
 - Keep the selected cell visible when moving through the grid, and keep long text inside its cell.
 - Require Zaniah 0.12, where text typed into a field keeps its order.
 - Copy, cut, and paste cell ranges in the grid, exchange them with other programs as tab-separated text, and clear a selection with Delete or Backspace.

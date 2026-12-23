@@ -55,13 +55,12 @@ you open a `.tsv` file or supply `--tsv`.
 
 ## Enter a formula
 
-1. Select **A4**, type `Total` in the formula bar, and choose **Apply**.
-2. Select **B4**, enter `=SUM(B2:B3)`, and choose **Apply**. The cell displays `42`.
-3. Change **B2** to `20` and choose **Apply**. **B4** updates to `50`.
+1. Select **A4**, type `Total`, and press Tab.
+2. In **B4**, type `=SUM(B2:B3)` and press Enter. The cell displays `42`.
+3. Select **B2**, type `20`, and press Enter. **B4** updates to `50`.
 
-You can also double-click a cell or press Enter while the grid has focus to
-edit it in place. Enter commits an inline edit; Escape cancels it.
-Use the formula bar's **Apply** button to commit changes made there.
+To change what a cell holds instead of replacing it, double-click it, press
+Enter, or use the formula bar. Enter commits an edit; Escape cancels it.
 
 Select **B2:B3** to see a summary in the status bar: populated cell count,
 numeric count, sum, and average. See [using the editor](usage.md) for selection,
