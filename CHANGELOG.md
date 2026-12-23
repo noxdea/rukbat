@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rename sheets with `Workbook#rename_sheet` or the grid, updating formulas, named ranges, and sheet settings.
 - Recalculate formulas that read a cell after it is cleared; they kept the old value until another edit.
 - Save spilled array results to CSV/TSV and include them in PDF extents, and leave out rows and columns that have been cleared.
 - Shrink named ranges, conditional rules, input rules, and print areas correctly when a deletion overlaps their start.

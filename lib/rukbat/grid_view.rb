@@ -82,6 +82,7 @@ module Rukbat
       @comment_button = UI::Button.new("Comment", size: :sm, variant: :ghost).on_click { save_comment }
       @name_field = UI::TextField.new("")
       @name_button = UI::Button.new("Name range", size: :sm, variant: :ghost).on_click { name_selection }
+      @rename_sheet_button = UI::Button.new("Rename sheet", size: :sm, variant: :ghost).on_click { rename_sheet }
       @highlight_button = UI::Button.new("> 0", size: :sm, variant: :ghost).on_click { highlight_positive }
       @sort_ascending = true
       @filter_hidden_rows = []
@@ -155,6 +156,7 @@ module Rukbat
       annotation_toolbar = Zaniah::Div.new.flex_row.items_center.gap(cx.theme.spacing[1])
         .child(@highlight_button).child(@comment_field.style(width: 150)).child(@comment_button)
         .child(@name_field.style(width: 120)).child(@name_button)
+        .child(@rename_sheet_button)
       find_toolbar = Zaniah::Div.new.flex_row.items_center.gap(cx.theme.spacing[1])
         .child(@find_field.style(width: 140)).child(@find_button)
         .child(@replace_field.style(width: 140)).child(@replace_button)
@@ -399,6 +401,18 @@ module Rukbat
       top, left, bottom, right = selected_coordinates
       @workbook.define_name(@name_field.value, top, left, bottom, right)
       @status = "Named range #{@name_field.value}"
+      request_frame
+      true
+    rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      false
+    end
+
+    def rename_sheet
+      name = @workbook.rename_sheet(@workbook.active_sheet, @name_field.value)
+      sync_formula_field
+      @status = "Renamed the sheet to #{name}"
       request_frame
       true
     rescue Rukbat::Error => error

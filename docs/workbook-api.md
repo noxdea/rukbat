@@ -51,13 +51,16 @@ book = Rukbat::Workbook.from_rows([
 book.add_sheet("Annual Plan")
 book.set(1, 1, 25, sheet: "Annual Plan")
 book.activate("Sheet1")
-book.sheet_names # => ["Sheet1", "Annual Plan"]
+book.rename_sheet("Annual Plan", "Plan")
+book.sheet_names # => ["Sheet1", "Plan"]
 ```
 
 `add_sheet` activates the new sheet. Supply `sheet:` explicitly to read or edit
 another sheet without switching. `insert_rows`, `delete_rows`, `insert_columns`,
 and `delete_columns` accept a one-based position and an optional count.
-`remove_sheet` rejects the last sheet and sheets still referenced by formulas.
+`remove_sheet` rejects the last sheet and sheets still referenced by another
+sheet's formulas. `rename_sheet` updates formulas, named ranges, formatting, and
+other settings that point to the sheet as one undo step.
 
 ## Formatting and named ranges
 

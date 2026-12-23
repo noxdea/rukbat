@@ -140,7 +140,10 @@ editing data. Charts are not saved in CSV/TSV or rendered in PDF output.
 ## Sheets and keyboard controls
 
 Choose **+ Sheet** to add and activate a sheet. Click a sheet tab in the status
-bar to switch sheets. Each sheet has its own formatting, visibility, and frozen
+bar to switch sheets. To rename the active sheet, type the new name in the
+field beside **Name range** and choose **Rename sheet**; formulas and named
+ranges follow it, except sheet names written inside text such as an `INDIRECT`
+argument. Each sheet has its own formatting, visibility, and frozen
 panes. Switching sheets clears the current filter.
 
 | Action | Shortcut |

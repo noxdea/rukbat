@@ -103,4 +103,50 @@ RSpec.describe Rukbat::Workbook do
     expect(results.call).to eq(edited)
     expect(workbook.format_at(1, 1)).to eq(bold: true)
   end
+
+  describe "#rename_sheet" do
+    subject(:workbook) do
+      described_class.from_rows([[2, "=Sheet1!A1+A1"]]).tap do |book|
+        book.add_sheet("Other")
+        book.set(1, 1, "=SUM(Sheet1!A1:B1)&\"Sheet1!A1\"")
+        book.set(1, 2, "= sum( A1 )")
+        book.define_name("total", 1, 1, 1, 2, sheet: "Sheet1")
+        book.set(1, 3, "=SUM(total)")
+      end
+    end
+
+    it "keeps every reference to the sheet, in one undo step" do
+      workbook.format_range(1, 1, 1, 1, sheet: "Sheet1", bold: true)
+      workbook.set_comment(1, 1, "note", sheet: "Sheet1")
+      workbook.set_whole_number_validation(1, 1, 1, 1, minimum: 0, maximum: 5, sheet: "Sheet1")
+      workbook.set_print_area(1, 1, 1, 2, sheet: "Sheet1")
+      workbook.hide_rows(3, sheet: "Sheet1")
+      before = workbook.sheet_names
+
+      expect(workbook.rename_sheet("Sheet1", "Bob's data")).to eq("Bob's data")
+
+      expect(workbook.sheet_names).to eq(["Bob's data", "Other"])
+      expect(workbook.input_at(1, 2, sheet: "Bob's data")).to eq("='Bob''s data'!A1+A1")
+      expect((1..3).map { |column| workbook.input_at(1, column) })
+        .to eq(["=SUM('Bob''s data'!A1:B1)&\"Sheet1!A1\"", "= sum( A1 )", "=SUM(total)"])
+      workbook.set(1, 1, 3, sheet: "Bob's data")
+      expect([workbook[1, 1], workbook[1, 3]]).to eq(["9Sheet1!A1", 9])
+      expect(workbook.format_at(1, 1, sheet: "Bob's data")).to eq(bold: true)
+      expect(workbook.comment_at(1, 1, sheet: "Bob's data")).to eq("note")
+      expect(workbook.input_validation_at(1, 1, sheet: "Bob's data").maximum).to eq(5)
+      expect(workbook.print_area(sheet: "Bob's data").sheet).to eq("Bob's data")
+      expect(workbook.hidden_rows(sheet: "Bob's data")).to eq([3])
+
+      2.times { workbook.undo }
+      expect(workbook.sheet_names).to eq(before)
+      expect([workbook[1, 1, sheet: "Other"], workbook[1, 3, sheet: "Other"]]).to eq(["6Sheet1!A1", 6])
+    end
+
+    it "rejects unknown, duplicate, and invalid names without changing the workbook" do
+      [%w[Missing New], %w[Sheet1 Other], ["Sheet1", ""], ["Sheet1", "a/b"]].each do |arguments|
+        expect { workbook.rename_sheet(*arguments) }.to raise_error(Rukbat::Error)
+      end
+      expect(workbook.sheet_names).to eq(%w[Sheet1 Other])
+    end
+  end
 end

@@ -61,6 +61,7 @@ module Rukbat
     def sheet: (?String name) -> Denebola::Sheet
     def activate: (String name) -> String
     def add_sheet: (String name) -> String
+    def rename_sheet: (String name, String new_name) -> String
     def remove_sheet: (String name) -> self
     def []: (Integer row, Integer column, ?sheet: String) -> untyped
     def input_at: (Integer row, Integer column, ?sheet: String?) -> untyped

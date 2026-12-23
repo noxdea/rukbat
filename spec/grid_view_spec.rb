@@ -52,6 +52,17 @@ RSpec.describe Rukbat::GridView do
     window&.close
   end
 
+  it "renames the active sheet from the name field" do
+    workbook = Rukbat::Workbook.new
+    view = described_class.new(workbook)
+    view.instance_variable_get(:@name_field).buffer.replace(0...0, "Budget")
+
+    expect(view.__send__(:rename_sheet)).to be(true)
+    expect(workbook.sheet_names).to eq(["Budget"])
+    expect(view.status).to eq("Renamed the sheet to Budget")
+    expect(view.__send__(:rename_sheet)).to be(true)
+  end
+
   it "keeps an invalid inline edit selected instead of losing it on navigation" do
     workbook = Rukbat::Workbook.from_rows([["original", "other"]])
     view = described_class.new(workbook)

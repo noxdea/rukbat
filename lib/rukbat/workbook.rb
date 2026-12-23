@@ -94,6 +94,40 @@ module Rukbat
       name
     end
 
+    # Rewrites every formula, name, and range that points to the sheet. Sheet
+    # names inside strings, such as INDIRECT arguments, are left alone.
+    def rename_sheet(name, new_name)
+      name = name.to_s
+      sheet(name)
+      new_name = validate_name(new_name)
+      return new_name if new_name == name
+      raise Error, "sheet already exists: #{new_name}" if @sheets.key?(new_name)
+
+      renamed = ->(current) { current == name ? new_name : current }
+      move_area = ->(area) { area.sheet == name ? area.with(sheet: new_name) : area }
+      sheets = @sheets.to_h do |sheet_name, current|
+        [renamed.(sheet_name), update_sheet(current, renamed_formulas(current, renamed.(sheet_name), name, new_name))]
+      end
+
+      record_history
+      @sheets = sheets
+      @calculated = @calculated.transform_keys(&renamed)
+      @names = @names.transform_values(&move_area).freeze
+      @formats, @comments = [@formats, @comments].map do |cells|
+        cells.transform_keys { |key| key[0] == name ? [new_name, *key.drop(1)].freeze : key }.freeze
+      end
+      @conditional_formats = @conditional_formats.map { |rule| rule.merge(area: move_area.(rule[:area])).freeze }.freeze
+      @input_validations = @input_validations.map { |rule| rule.with(area: move_area.(rule.area)) }.freeze
+      @hidden_rows, @hidden_columns, @frozen_panes = [@hidden_rows, @hidden_columns, @frozen_panes].map do |state|
+        state.transform_keys(&renamed).freeze
+      end
+      @print_areas = @print_areas.to_h { |sheet_name, area| [renamed.(sheet_name), move_area.(area)] }.freeze
+      @active_sheet = renamed.(@active_sheet)
+      rebuild_engine
+      notify_cells_changed(nil)
+      new_name
+    end
+
     def remove_sheet(name)
       name = name.to_s
       raise Error, "cannot remove the last sheet" if @sheets.length == 1
@@ -1098,6 +1132,27 @@ module Rukbat
 
     # The caller keeps its string, so a later change to it must not reach a cell.
     def own_input(value) = value.is_a?(String) ? -value : value
+
+    def renamed_formulas(current, formula_sheet, name, new_name)
+      return [] if current.row_count.zero? || current.column_count.zero?
+
+      current.each_in(0, 0, current.row_count - 1, current.column_count - 1).filter_map do |point, input|
+        next unless input.is_a?(String) && input.start_with?("=")
+
+        origin = Furud::Reference.new(sheet: formula_sheet, row: point.row + 1, column: point.column + 1)
+        ast = Furud::Formula.parse(input, origin: origin)
+        updated = Furud::Formula.transform(ast) do |node|
+          next node unless %i[reference qualified_reference].include?(node.type) && node.value.sheet == name
+
+          Furud::Node.new(type: node.type, value: node.value.with(sheet: new_name))
+        end
+        next if updated.equal?(ast)
+
+        formula = Furud::Formula.render(updated, origin: origin)
+        validate_formula(formula, origin)
+        [point.row, point.column, formula]
+      end
+    end
 
     def validate_formula(value, reference)
       Furud::Formula.parse(value, origin: reference) if value.is_a?(String) && value.start_with?("=")
