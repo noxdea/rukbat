@@ -99,7 +99,7 @@ when reopening CSV/TSV.
 | Operation | Limit |
 | --- | ---: |
 | Sheet dimensions | 1,048,576 rows × 16,384 columns |
-| Fill, sort, format, or hide in one operation | 100,000 cells or indices, depending on the operation |
+| Fill, copy, paste, clear, sort, format, or hide in one operation | 100,000 cells or indices, depending on the operation |
 | Filter | 100,000 rows |
 | Pivot source | 100,000 data rows, excluding the header |
 | Pivot result | 10,000 groups |

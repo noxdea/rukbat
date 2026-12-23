@@ -101,6 +101,8 @@ module Rukbat
       @grid.on_select { |areas, _event, cx| selection_changed(areas, cx) }
       @grid.on_edit { |row, column, _event, cx| begin_edit(row, column, cx) }
       @grid.on_fill { |source, target, _cx| fill(source, target) }
+      @grid.on_copy { |_areas, cx| copy_selection || clipboard_formats(cx.window) }
+      @grid.on_paste { |_areas, content, _cx| paste(content.formats["text/plain"]) }
       sync_grid_visibility
       sync_formula_field
     end
@@ -223,6 +225,12 @@ module Rukbat
       when "ctrl-shift-z", "cmd-shift-z"
         return false if focused_text_field?(window)
         self.redo
+      when "ctrl-x", "cmd-x"
+        return false unless grid_focused?(window)
+        cut_selection(window)
+      when "delete", "backspace"
+        return false unless grid_focused?(window)
+        clear_selection
       else return false
       end
       true
@@ -411,6 +419,7 @@ module Rukbat
 
     def rename_sheet
       name = @workbook.rename_sheet(@workbook.active_sheet, @name_field.value)
+      @copied = nil
       sync_formula_field
       @status = "Renamed the sheet to #{name}"
       request_frame
@@ -739,6 +748,117 @@ module Rukbat
       request_frame
     end
 
+    # Returns nil, leaving the clipboard as it is, when the selection is too large.
+    def copy_selection
+      top, left, bottom, right = used_selection
+      sheet = @workbook.active_sheet
+      text = (top..bottom).map do |row|
+        CSV.generate_line((left..right).map { |column| @workbook[row, column] }, col_sep: "\t", row_sep: "\n")
+      end.join
+      inputs = (top..bottom).map { |row| (left..right).map { |column| @workbook.input_at(row, column) } }
+      @copied = {text: text, sheet: sheet, top: top, left: left, inputs: inputs, cut: false}.freeze
+      @status = "Copied #{cell_address(top, left)}:#{cell_address(bottom, right)}"
+      request_frame
+      {"text/plain" => text}
+    rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      nil
+    end
+
+    def cut_selection(window)
+      formats = copy_selection or return false
+      window.write_clipboard([Zaniah::Clipboard::Item.new(formats)])
+      return false unless clear_selection
+
+      @copied = @copied.merge(cut: true).freeze
+      @status = @status.sub("Cleared", "Cut")
+      true
+    end
+
+    def clear_selection
+      top, left, bottom, right = used_selection
+      @workbook.set_many((top..bottom).flat_map { |row| (left..right).map { |column| [row, column, nil] } })
+      sync_formula_field
+      @status = "Cleared #{cell_address(top, left)}:#{cell_address(bottom, right)}"
+      request_frame
+      true
+    rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      false
+    end
+
+    def paste(text)
+      raise Rukbat::Error, "The clipboard has no text" if text.nil? || text.empty?
+
+      top, left, bottom, right = selected_coordinates
+      copied = @copied if @copied && @copied[:text] == text.gsub("\r\n", "\n")
+      rows = copied ? copied[:inputs] : clipboard_rows(text)
+      height, width = rows.length, rows.map(&:length).max
+      single = height == 1 && width == 1
+      height, width = bottom - top + 1, right - left + 1 if single
+      raise Rukbat::Error, "Paste area exceeds #{MAX_FILL_CELLS} cells" if height * width > MAX_FILL_CELLS
+
+      changes = Array.new(height) do |row|
+        Array.new(width) do |column|
+          source_row, source_column = single ? [0, 0] : [row, column]
+          value = rows[source_row][source_column]
+          value = pasted_formula(value, copied, source_row, source_column, top + row, left + column) if copied
+          [top + row, left + column, value]
+        end
+      end.flatten(1)
+      @workbook.set_many(changes)
+      @active_cell = [top, left]
+      @grid.selection = [UI::Grid::Area.new(rows: top...(top + height), columns: left...(left + width))]
+      sync_formula_field
+      @status = "Pasted #{cell_address(top, left)}:#{cell_address(top + height - 1, left + width - 1)}"
+      request_frame
+      true
+    rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      false
+    end
+
+    # Copied formulas shift like filled ones; cut formulas keep their targets.
+    def pasted_formula(value, copied, source_row, source_column, row, column)
+      return value unless value.is_a?(String) && value.start_with?("=")
+
+      from = Furud::Reference.new(sheet: copied[:sheet], row: copied[:top] + source_row, column: copied[:left] + source_column)
+      to = Furud::Reference.new(sheet: @workbook.active_sheet, row: row, column: column)
+      return @workbook.translate_formula(value, from: from, to: to) unless copied[:cut]
+
+      Furud::Formula.render(Furud::Formula.parse(value, origin: from), origin: to)
+    end
+
+    def clipboard_rows(text)
+      raise Rukbat::Error, "Paste area exceeds #{MAX_FILL_CELLS} cells" if text.count("\t\n") > MAX_FILL_CELLS
+
+      text = text.gsub(/\r\n?/, "\n")
+      rows = begin
+        CSV.parse(text, col_sep: "\t")
+      rescue CSV::MalformedCSVError # Other programs leave quotes such as 5" as they are.
+        text.lines(chomp: true).map { |line| line.split("\t", -1) }
+      end
+      rows.map { |row| row.empty? ? [nil] : row.map { |value| value && CSVFile.parse_cell(value) } }
+    end
+
+    # The selection without the empty rows and columns after the last used cell,
+    # so that copying a whole column or sheet stays small.
+    def used_selection
+      top, left, bottom, right = selected_coordinates
+      rows, columns = @workbook.__send__(:used_size, @workbook.active_sheet)
+      bottom, right = bottom.clamp(top, [rows, top].max), right.clamp(left, [columns, left].max)
+      if (bottom - top + 1) * (right - left + 1) > MAX_FILL_CELLS
+        raise Rukbat::Error, "Selection exceeds #{MAX_FILL_CELLS} cells"
+      end
+
+      [top, left, bottom, right]
+    end
+
+    def clipboard_formats(window) = window.read_clipboard(types: window.clipboard_types).formats
+
     def translated_formula(value, from_row, from_column, to_row, to_column)
       from = Furud::Reference.new(sheet: @workbook.active_sheet, row: from_row, column: from_column)
       to = Furud::Reference.new(sheet: @workbook.active_sheet, row: to_row, column: to_column)
@@ -948,6 +1068,11 @@ module Rukbat
 
     def focused_text_field?(window)
       window.dispatcher.focused&.ancestors&.any? { |handle| handle.context[:in_text_field] }
+    end
+
+    def grid_focused?(window)
+      !focused_text_field?(window) &&
+        window.dispatcher.focused&.ancestors&.any? { |handle| handle.context[:in_grid] }
     end
 
     def cell_address(row, column) = "#{column_name(column)}#{row}"

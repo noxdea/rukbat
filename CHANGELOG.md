@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Copy, cut, and paste cell ranges in the grid, exchange them with other programs as tab-separated text, and clear a selection with Delete or Backspace.
 - Rename sheets with `Workbook#rename_sheet` or the grid, updating formulas, named ranges, and sheet settings.
 - Recalculate formulas that read a cell after it is cleared; they kept the old value until another edit.
 - Save spilled array results to CSV/TSV and include them in PDF extents, and leave out rows and columns that have been cleared.

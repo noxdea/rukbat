@@ -52,6 +52,94 @@ RSpec.describe Rukbat::GridView do
     window&.close
   end
 
+  describe "clipboard" do
+    let(:workbook) { Rukbat::Workbook.from_rows([[1, "=A1*2"], [2, "=A2*2"], ["a\tb", "5\" pipe"]]) }
+    let(:view) { described_class.new(workbook) }
+    let(:window) { Zaniah::Platform::Headless::Window.new(width: 800, height: 600) }
+
+    before do
+      window.on_input { |event| view.handle_shortcut(event, window) }
+      view.request_layout(Zaniah::FrameContext.new(window))
+      window.dispatcher.focus(view.grid.focus_handle)
+    end
+
+    after { window.close }
+
+    def press(key, rows, columns)
+      view.grid.selection = [area(rows, columns)]
+      key = "#{RUBY_PLATFORM.include?("darwin") ? "cmd" : "ctrl"}-#{key}" if key.length == 1
+      window.input(Zaniah::Input::KeyDown.new(key, false))
+    end
+
+    it "shares calculated values as text and pastes shifted formulas" do
+      press("c", 1...4, 1...3)
+      expect(window.clipboard).to eq("1\t2\n2\t4\n\"a\tb\"\t\"5\"\" pipe\"\n")
+
+      press("v", 5...6, 2...3)
+      expect((5..7).map { |row| [workbook.input_at(row, 2), workbook.input_at(row, 3)] })
+        .to eq([[1, "=B5*2"], [2, "=B6*2"], ["a\tb", "5\" pipe"]])
+      expect(view.grid.selection).to eq([area(5...8, 2...4)])
+      expect(view.status).to eq("Pasted B5:C7")
+
+      workbook.undo
+      expect(workbook.input_at(5, 2)).to be_nil
+    end
+
+    it "moves cut formulas without changing what they refer to" do
+      press("x", 1...2, 2...3)
+      expect(workbook.input_at(1, 2)).to be_nil
+      workbook.add_sheet("Other")
+
+      press("v", 4...5, 4...5)
+
+      expect(workbook.input_at(4, 4)).to eq("=Sheet1!A1*2")
+      expect(workbook[4, 4]).to eq(2)
+    end
+
+    it "pastes text from other programs, including bare quotes and short rows" do
+      window.clipboard = "x\t7\r\n\r\n5\" bolt\t007"
+      press("v", 1...2, 1...2)
+      expect((1..3).map { |row| [workbook.input_at(row, 1), workbook.input_at(row, 2)] })
+        .to eq([["x", 7], [nil, nil], ["5\" bolt", "007"]])
+
+      window.clipboard = "9"
+      press("v", 1...3, 1...3)
+      expect((1..2).flat_map { |row| [workbook[row, 1], workbook[row, 2]] }).to eq([9, 9, 9, 9])
+    end
+
+    it "clears the selection but leaves keys to a focused text field" do
+      press("delete", 1...3, 1...2)
+      expect([workbook[1, 1], workbook[2, 1], workbook[3, 1]]).to eq([nil, nil, "a\tb"])
+
+      view.request_layout(Zaniah::FrameContext.new(window))
+      window.dispatcher.focus(view.formula_field.focus_handle)
+      press("delete", 3...4, 1...2)
+      expect(workbook[3, 1]).to eq("a\tb")
+    end
+
+    it "limits whole-sheet copies to used cells and rejects oversized or outlying pastes" do
+      press("c", 0...(Rukbat::Workbook::MAX_ROWS + 1), 0...(Rukbat::Workbook::MAX_COLUMNS + 1))
+      expect(view.status).to eq("Copied A1:B3")
+
+      text = window.clipboard
+      workbook.set(Rukbat::Workbook::MAX_ROWS, 1, 1)
+      press("c", 0...(Rukbat::Workbook::MAX_ROWS + 1), 0...3)
+      expect(view.status).to include("#{described_class::MAX_FILL_CELLS} cells")
+      expect(window.clipboard).to eq(text)
+
+      window.clipboard = "\t" * (described_class::MAX_FILL_CELLS + 1)
+      press("v", 1...2, 1...2)
+      expect(view.status).to include("#{described_class::MAX_FILL_CELLS} cells")
+      window.clipboard = "1\t2"
+      press("v", 1...2, Rukbat::Workbook::MAX_COLUMNS...(Rukbat::Workbook::MAX_COLUMNS + 1))
+      expect(view.status).to include("column must be between")
+      window.write_clipboard([])
+      press("v", 1...2, 1...2)
+      expect(view.status).to eq("The clipboard has no text")
+      expect(workbook.input_at(1, 1)).to eq(1)
+    end
+  end
+
   it "renames the active sheet from the name field" do
     workbook = Rukbat::Workbook.new
     view = described_class.new(workbook)

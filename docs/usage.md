@@ -20,6 +20,14 @@ a selection; Ctrl-click or Cmd-click adds another selection. Drag the small
 fill handle at the lower-right corner of a selected range to repeat its inputs
 into neighboring cells. Relative formula references adjust as they are filled.
 
+Copy, cut, and paste ranges with the usual shortcuts, within Rukbat or to and
+from other spreadsheets. Other programs receive the calculated values as
+tab-separated text. Pasting inside Rukbat keeps formulas: relative references
+adjust after a copy and stay on their original cells after a cut. Formatting and
+comments are not copied. One copied cell fills the whole selected range; any
+other paste starts at the top-left selected cell and overwrites it, including
+with blanks. Delete or Backspace clears the selected inputs.
+
 Double-click or press Enter to start an inline edit. Enter commits and Escape
 cancels. The formula bar shows the stored input, including the leading `=` for
 a formula, while the grid shows its calculated result. Choose **Apply** to
@@ -151,11 +159,13 @@ panes. Switching sheets clears the current filter.
 | Move through the grid | Arrow keys |
 | Start / commit an inline edit | Enter |
 | Cancel an inline edit | Escape |
+| Copy / cut / paste the selected range (desktop) | Ctrl+C / Ctrl+X / Ctrl+V, or Cmd on macOS |
+| Clear the selected range | Delete / Backspace |
 | Save the active sheet | Ctrl+S / Cmd+S |
 | Undo a workbook change | Ctrl+Z / Cmd+Z |
 | Redo a workbook change | Ctrl+Shift+Z / Cmd+Shift+Z |
 
-Workbook undo/redo shortcuts defer to text-field editing while a text field
+Workbook undo/redo, clipboard, and clearing shortcuts defer to text-field editing while a text field
 has focus. Use the toolbar **Undo** and **Redo** buttons for workbook history
 in that situation. Desktop and terminal interaction depends on the selected
 Zaniah backend; the command line does not provide a backend-selection flag.
