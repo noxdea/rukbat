@@ -14,6 +14,7 @@ module Rukbat
       app = Zaniah::App.new
       window = app.open_window(backend: @backend, width: 1100, height: 720,
         title: "Rukbat — #{File.basename(@path)}") { @view }
+      window.text_system ||= Zaniah::TextSystem::Renderer.new # Only terminal windows bring their own.
       window.on_input { |event| @view.handle_shortcut(event, window) }
       app.run
     end

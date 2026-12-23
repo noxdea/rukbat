@@ -122,6 +122,11 @@ module Rukbat
       end
     end
 
+    def prepaint(bounds, state, cx)
+      super
+      request_frame unless grid_area_size == @grid_size
+    end
+
     def build(cx)
       @cx = cx
       render_context = [cx.theme, cx.text_system]
@@ -180,12 +185,16 @@ module Rukbat
         .child(UI::Label.new(@completion_candidate || "", tone: :muted, size: :sm))
         .child(@completion_button.disabled(@completion_candidate.nil?))
         .child(@apply_button)
+      # The grid lays its cells out for a fixed size, which is known only after a first layout.
+      @grid_size = grid_area_size
+      @grid.style(width: @grid_size.width, height: @grid_size.height) if @grid_size
+      @grid_area = grid_area = Zaniah::Div.new.flex_1.overflow_hidden.style(min_height: 0).child(@grid)
       status_row = Zaniah::Div.new.flex_row.items_center.style(justify_content: :space_between)
         .child(UI::Label.new(@status, tone: :muted, size: :sm)).child(sheets)
       content = Zaniah::Div.new.flex_col.gap(cx.theme.spacing[1]).p(cx.theme.spacing[2])
         .style(width: percent(100), height: percent(100))
         .child(toolbar).child(format_toolbar).child(data_toolbar).child(structure_toolbar).child(annotation_toolbar)
-        .child(validation_toolbar).child(pivot_toolbar).child(find_toolbar).child(formula_row).child(@grid.flex_1)
+        .child(validation_toolbar).child(pivot_toolbar).child(find_toolbar).child(formula_row).child(grid_area)
       content.child(@chart_component) if @chart_component
       content.child(status_row)
       content
@@ -255,6 +264,11 @@ module Rukbat
     end
 
     private
+
+    def grid_area_size
+      bounds = @grid_area&.layout_node&.bounds
+      Zaniah::Size.new(bounds.width, bounds.height) if bounds && bounds.width.positive? && bounds.height.positive?
+    end
 
     def apply_whole_number_validation
       top, left, bottom, right = selected_coordinates
@@ -601,11 +615,15 @@ module Rukbat
       return @inline_editor if @editing_cell == [row, column]
 
       text, style = @workbook.presentation_at(row, column)
+      text = text.encode(Encoding::UTF_8)
       comment = @workbook.comment_at(row, column)
       if style.empty? && comment.nil?
         line_height = 12 * 1.4
-        return Zaniah::Text.new(text, size: 12, color: @cx.theme.colors.text, wrap: :none)
+        content = Zaniah::Text.new(text, size: 12, color: @cx.theme.colors.text, wrap: :none)
           .style(margin_top: [(bounds.height - line_height) / 2, 0].max)
+        return content if text.length * 6 < bounds.width && text.ascii_only?
+
+        return Zaniah::Div.new.w_full.h_full.child(content) # A bare text would run over the next cells.
       end
 
       font = if style[:font_family] || style[:bold] || style[:italic]

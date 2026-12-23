@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show text in desktop windows, which were drawn without any.
+- Keep the selected cell visible when moving through the grid, and keep long text inside its cell.
+- Require Zaniah 0.12, where text typed into a field keeps its order.
 - Copy, cut, and paste cell ranges in the grid, exchange them with other programs as tab-separated text, and clear a selection with Delete or Backspace.
 - Rename sheets with `Workbook#rename_sheet` or the grid, updating formulas, named ranges, and sheet settings.
 - Recalculate formulas that read a cell after it is cleared; they kept the old value until another edit.

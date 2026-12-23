@@ -140,6 +140,18 @@ RSpec.describe Rukbat::GridView do
     end
   end
 
+  it "keeps long text inside its cell" do
+    view = described_class.new(Rukbat::Workbook.from_rows([["short", "a text that is wider than one column"]]))
+    window = Zaniah::Platform::Headless::Window.new(width: 800, height: 600)
+    view.request_layout(Zaniah::FrameContext.new(window))
+    bounds = Zaniah::Bounds.new(0, 0, 112, 24)
+
+    expect(view.__send__(:render_cell, 1, 1, bounds)).to be_a(Zaniah::Text)
+    expect(view.__send__(:render_cell, 1, 2, bounds)).to be_a(Zaniah::Div)
+  ensure
+    window&.close
+  end
+
   it "renames the active sheet from the name field" do
     workbook = Rukbat::Workbook.new
     view = described_class.new(workbook)

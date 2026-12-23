@@ -670,6 +670,20 @@ RSpec.describe Rukbat::GridView do
 end
 
 RSpec.describe Rukbat::Application do
+  it "draws text in its window" do
+    app = described_class.new(workbook: Rukbat::Workbook.from_rows([["Tea", 12, 1.5, true]]),
+      path: "sales.csv", backend: :headless)
+    text_system = nil
+    app.view.define_singleton_method(:paint) do |*arguments|
+      super(*arguments)
+      text_system = arguments.last.text_system
+      arguments.last.window.close
+    end
+    app.run
+
+    expect(text_system).to respond_to(:paint_line)
+  end
+
   it "saves a new workbook without replacing a path that appeared later" do
     Dir.mktmpdir do |directory|
       path = File.join(directory, "new.csv")
