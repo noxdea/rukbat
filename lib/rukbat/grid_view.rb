@@ -20,7 +20,7 @@ module Rukbat
       @rendered_cells = {}
       @editing_cell = @inline_buffer = @inline_editor = nil
       @typing = false # The edit replaced the cell by typing, so arrow keys leave it.
-      @entry_column = @focus_next = nil
+      @entry_column = @pending_fill = @focus_next = nil
       @formula_field = UI::TextField.new("")
       @formula_field.on_change do |text, cx|
         update_completion(text)
@@ -106,7 +106,7 @@ module Rukbat
       end
       @grid.on_select { |areas, _event, cx| selection_changed(areas, cx) }
       @grid.on_edit { |row, column, _event, cx| begin_edit(row, column, cx) }
-      @grid.on_fill { |source, target, _cx| fill(source, target) }
+      @grid.on_fill { |source, target, _cx| preview_fill(source, target) }
       @grid.on_copy { |_areas, cx| copy_selection || clipboard_formats(cx.window) }
       @grid.on_paste { |_areas, content, _cx| paste(content.formats["text/plain"]) }
       sync_grid_visibility
@@ -225,6 +225,7 @@ module Rukbat
       case event
       when Zaniah::Input::TextInput then return type_into_cell(event.text, window)
       when Zaniah::Input::Composition then return !event.text.empty? && type_into_cell("", window)
+      when Zaniah::Input::MouseUp then return apply_pending_fill
       end
       return false unless event.is_a?(Zaniah::Input::KeyDown)
 
@@ -809,6 +810,22 @@ module Rukbat
       true
     end
 
+    # Dragging reports every cell it crosses; filling on release keeps one undo step.
+    def preview_fill(source, target)
+      @pending_fill = [source, target]
+      @grid.selection = [target]
+      request_frame
+    end
+
+    def apply_pending_fill
+      return false unless @pending_fill
+
+      source, target = @pending_fill
+      @pending_fill = nil
+      fill(source, target)
+      false
+    end
+
     def fill(source, target)
       source_top, source_left = [source.rows.begin, 1].max, [source.columns.begin, 1].max
       source_bottom, source_right = source.rows.end, source.columns.end
@@ -823,6 +840,13 @@ module Rukbat
       end
 
       source_height, source_width = source_bottom - source_top, source_right - source_left
+      vertical = target.rows != source.rows
+      series = (vertical ? source_left...source_right : source_top...source_bottom).to_h do |line|
+        inputs = if vertical then (source_top...source_bottom).map { |row| @workbook.input_at(row, line) }
+        else (source_left...source_right).map { |column| @workbook.input_at(line, column) }
+        end
+        [line, (Series.for(inputs) unless inputs.any? { |input| input.is_a?(String) && input.start_with?("=") })]
+      end
       changes = []
       (target_top...target.rows.end).each do |row|
         (target_left...target.columns.end).each do |column|
@@ -830,7 +854,10 @@ module Rukbat
 
           from_row = source_top + ((row - source_top) % source_height)
           from_column = source_left + ((column - source_left) % source_width)
-          value = @workbook.input_at(from_row, from_column)
+          continued = series[vertical ? from_column : from_row]
+          value = if continued then continued.call(vertical ? row - source_top : column - source_left)
+          else @workbook.input_at(from_row, from_column)
+          end
           value = translated_formula(value, from_row, from_column, row, column) if value.is_a?(String) && value.start_with?("=")
           changes << [row, column, value]
         end
@@ -838,6 +865,10 @@ module Rukbat
       @workbook.set_many(changes) unless changes.empty?
       update_status(target)
       request_frame
+    rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      false
     end
 
     # Returns nil, leaving the clipboard as it is, when the selection is too large.

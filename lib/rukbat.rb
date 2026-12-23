@@ -15,6 +15,7 @@ require_relative "rukbat/cell_source"
 require_relative "rukbat/workbook"
 require_relative "rukbat/csv_file"
 require_relative "rukbat/pdf_file"
+require_relative "rukbat/series"
 require_relative "rukbat/grid_view"
 require_relative "rukbat/application"
 

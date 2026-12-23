@@ -32,7 +32,7 @@ engine and [Zaniah](https://github.com/noxdea/zaniah)'s interface.
 
 ## Features
 
-- Edit a virtualized million-row grid with inline editing, copy and paste, formula completion, multi-sheet references, and range summaries.
+- Edit a virtualized million-row grid with inline editing, series fill, copy and paste, formula completion, multi-sheet references, and range summaries.
 - Undo and redo edits; insert, delete, hide, and freeze rows and columns.
 - Format cells, sort and filter ranges, remove duplicate rows, and find or replace text.
 - Add comments, named ranges, conditional highlights, and whole-number input rules.

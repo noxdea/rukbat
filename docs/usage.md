@@ -16,9 +16,7 @@ The real editor, rendered with synthetic sales data.
 ## Select and edit cells
 
 Click a cell and use arrow keys to move through the grid. Shift-click extends
-a selection; Ctrl-click or Cmd-click adds another selection. Drag the small
-fill handle at the lower-right corner of a selected range to repeat its inputs
-into neighboring cells. Relative formula references adjust as they are filled.
+a selection; Ctrl-click or Cmd-click adds another selection.
 
 Copy, cut, and paste ranges with the usual shortcuts, within Rukbat or to and
 from other spreadsheets. Other programs receive the calculated values as
@@ -38,6 +36,21 @@ caret. Escape cancels.
 The formula bar shows the stored input, including the leading `=` for a
 formula, while the grid shows its calculated result. Press Enter or choose
 **Apply** to commit the formula bar. A blank input clears the cell.
+
+Drag the small fill handle at the lower-right corner of a selected range to
+continue its inputs into neighboring cells, in any direction. Each column, or
+each row when you drag sideways, continues a series when all of its selected
+inputs form one:
+
+| Selected inputs | Continued with |
+| --- | --- |
+| `1`, `2` or `10`, `7` | The same step. One number alone is repeated. |
+| `2026-01-30` | The next days. Two or more dates set the step in days, or in months when they share a day of the month. |
+| `Mon`, `January`, `Q3` | The next weekday, month, or quarter, starting over at the end. |
+| `Item 9`, `007` | The next number at the end of the text. |
+
+Other inputs repeat, and relative formula references adjust as they are filled.
+To repeat a series input such as `Item 9`, copy it and paste it into a selection.
 
 Select a range to see its count, numeric count, sum, and average in the status
 bar. Error messages also appear there. An invalid formula or input-validation

@@ -273,6 +273,39 @@ RSpec.describe Rukbat::GridView do
     window&.close
   end
 
+  it "continues series down and across, repeats other inputs, and fills once when a drag ends" do
+    workbook = Rukbat::Workbook.from_rows([["2026-01-30", "Item 9", 10, "x", 5, "=E1*2"], ["2026-01-31", "Item 10", 8, "y", 6, "=E2*2"]])
+    view = described_class.new(workbook)
+    on_fill = view.grid.instance_variable_get(:@on_fill)
+    window = double("window", dispatcher: Zaniah::Input::Dispatcher.new)
+    source = area(1...3, 1...7)
+
+    [4, 7, 5].each { |bottom| on_fill.call(source, area(1...bottom, 1...7), nil) }
+    expect(workbook.input_at(3, 1)).to be_nil
+    view.handle_shortcut(Zaniah::Input::MouseUp.new(Zaniah::Point.new(0, 0), :left, []), window)
+
+    expect((3..5).map { |row| (1..6).map { |column| workbook.input_at(row, column) } }).to eq([
+      ["2026-02-01", "Item 11", 6, "x", 7, "=E3*2"], ["2026-02-02", "Item 12", 4, "y", 8, "=E4*2"], [nil] * 6
+    ])
+    expect(view.grid.selection).to eq([area(1...5, 1...7)])
+    workbook.undo
+    expect(workbook.input_at(3, 1)).to be_nil
+
+    workbook.set_many([[3, 5, "Mon"], [3, 6, "Wed"]])
+    view.__send__(:fill, area(3...4, 5...7), area(3...4, 3...9))
+    expect((3..8).map { |column| workbook.input_at(3, column) }).to eq(%w[Thu Sat Mon Wed Fri Sun])
+  end
+
+  it "reports a fill that an input rule rejects" do
+    workbook = Rukbat::Workbook.from_rows([[1], [2]])
+    workbook.set_whole_number_validation(3, 1, 3, 1, minimum: 0, maximum: 2)
+    view = described_class.new(workbook)
+
+    expect(view.__send__(:fill, area(1...3, 1...2), area(1...5, 1...2))).to be(false)
+    expect(view.status).to include("A3 must be a whole number")
+    expect(workbook.input_at(4, 1)).to be_nil
+  end
+
   it "renames the active sheet from the name field" do
     workbook = Rukbat::Workbook.new
     view = described_class.new(workbook)
