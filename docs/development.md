@@ -47,7 +47,8 @@ checks; inspect the scripts in `bench/` for workloads and thresholds.
 | --- | --- |
 | `Workbook` | One-based operations, formulas, metadata, and undo/redo. |
 | Denebola | Persistent sparse sheets; history retains roots instead of copying every cell. |
-| Furud / `CellSource` | Formula evaluation and sparse range access. |
+| Furud | Formula evaluation over the inputs the workbook passes to it. |
+| `CellSource` | Adapter that lets a separate Furud engine read a workbook's inputs. |
 | `GridView` / Zaniah | Virtualized grid, editing controls, and chart rendering. |
 | `CSVFile` / Menkar / Xamidimura | Encoding detection, import, and source-revision checks. |
 | `PDFFile` / Okab | Searchable PDF output from Zaniah vector recordings. |

@@ -38,16 +38,21 @@ module Rukbat
       end
 
       current = workbook.sheet(sheet)
-      rows, columns = current.row_count, current.column_count
+      rows, columns = workbook.__send__(:used_size, sheet, calculated: values == :calculated)
+      calculated = workbook.__send__(:calculated_sheet, sheet) if values == :calculated
       exported_cells = rows * [columns, 1].max
       raise Error, "CSV export exceeds #{MAX_EXPORT_CELLS} cells" if exported_cells > MAX_EXPORT_CELLS
 
       digest = Digest::SHA256.new
       write_atomically(path, expected_digest) do |file|
-        current.row_count.times do |row|
-          row_cells = Array.new(current.column_count) do |column|
-            input = workbook.input_at(row + 1, column + 1, sheet: sheet)
-            value = values == :input || !input.is_a?(String) || !input.start_with?("=") ? input : workbook[row + 1, column + 1, sheet: sheet]
+        rows.times do |row|
+          row_cells = Array.new(columns) do |column|
+            input = current[row, column]
+            value = if values == :input then input
+            elsif input.nil? then calculated[row, column]
+            elsif input.is_a?(String) && input.start_with?("=") then workbook[row + 1, column + 1, sheet: sheet]
+            else input
+            end
             value.is_a?(Furud::ErrorValue) ? value.to_s : value
           end
           line = CSV.generate_line(row_cells, col_sep: col_sep, row_sep: "\r\n").encode(Encoding::UTF_8).b
@@ -64,7 +69,7 @@ module Rukbat
     def infer(value)
       return Integer(value, 10) if value.match?(/\A[+-]?(?:0|[1-9]\d*)\z/)
       if value.match?(/\A[+-]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\z/i)
-        number = Float(value)
+        number = Float(value.sub(/\.(?!\d)/, "")) # Float("5.") fails before Ruby 3.4.
         return number if number.finite?
       end
 

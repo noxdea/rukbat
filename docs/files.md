@@ -35,7 +35,9 @@ tabs = Rukbat::CSVFile.read("data.tsv", delimiter: :tsv)
 
 **Save writes the active sheet to the path opened by the launcher.**
 The editor has no Save As control. Exports use UTF-8 and CRLF row separators.
-Formula cells are saved as their calculated values by default.
+Formula cells are saved as their calculated values by default, including the
+cells that an array formula spills into. Rows and columns after the last used
+cell are left out.
 
 | Data | CSV/TSV save |
 | --- | --- |

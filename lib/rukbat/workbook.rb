@@ -53,8 +53,7 @@ module Rukbat
       @print_areas = {}.freeze
       @input_validations = [].freeze
       @change_observers = []
-      @source = CellSource.new(self)
-      @engine = Furud::Engine.new(@source)
+      @engine = Furud::Engine.new
       @source_path = nil
       @source_digest = :absent
     end
@@ -88,10 +87,11 @@ module Rukbat
 
       record_history
       @sheets = @sheets.merge(name => Denebola::Sheet.new)
+      @calculated = @calculated.merge(name => Denebola::Sheet.new)
       @frozen_panes = @frozen_panes.merge(name => {rows: 1, columns: 1}.freeze).freeze
-      rebuild_engine
       @active_sheet = name
       notify_cells_changed(nil)
+      name
     end
 
     def remove_sheet(name)
@@ -134,6 +134,7 @@ module Rukbat
     end
 
     def set(row, column, value, sheet: @active_sheet)
+      value = own_input(value)
       ref = reference(row, column, sheet)
       current = input_at(row, column, sheet: ref.sheet)
       return clear(row, column, sheet: ref.sheet) if value.nil?
@@ -144,6 +145,7 @@ module Rukbat
         return self
       end
 
+      validate_constant!(ref, value)
       updated = update_sheet(@sheets.fetch(ref.sheet), [[row - 1, column - 1, value]])
       @engine.set(ref, value)
       changed = @engine.recalculate
@@ -155,7 +157,7 @@ module Rukbat
       end
       record_history
       @sheets[ref.sheet] = updated
-      update_calculated(changed)
+      update_calculated(changed | [ref])
       notify_cells_changed(ref.sheet, [[ref.row, ref.column].freeze])
       self
     end
@@ -165,7 +167,7 @@ module Rukbat
         raise Error, "each cell change must contain row, column, and value" unless change.respond_to?(:length) && change.length == 3
 
         row, column, value = change
-        [reference(row, column, sheet), value]
+        [reference(row, column, sheet), own_input(value)]
       end
       return self if entries.empty?
 
@@ -181,6 +183,7 @@ module Rukbat
         return self
       end
 
+      changes_to_apply.each { |_change, cell, value| validate_constant!(cell, value) }
       updated = update_sheet(current, changes_to_apply.map do |(row, column, value), _cell, _input|
         [row - 1, column - 1, value]
       end)
@@ -200,7 +203,7 @@ module Rukbat
       end
       record_history
       @sheets[ref.sheet] = updated
-      update_calculated(changed)
+      update_calculated(changed | changes_to_apply.map { |_change, cell, _value| cell })
       notify_cells_changed(ref.sheet, changes_to_apply.map do |_change, cell, _value|
         [cell.row, cell.column].freeze
       end)
@@ -221,7 +224,7 @@ module Rukbat
       end
       record_history
       @sheets[ref.sheet] = @sheets.fetch(ref.sheet).delete(row - 1, column - 1)
-      update_calculated(changed)
+      update_calculated(changed | [ref])
       notify_cells_changed(ref.sheet, [[ref.row, ref.column].freeze])
       self
     end
@@ -508,7 +511,8 @@ module Rukbat
       seen, duplicates = {}, []
       (top..bottom).each do |row|
         key = (left..right).map do |column|
-          @engine.value(Furud::Reference.new(sheet: name, row: row, column: column))
+          value = @engine.value(Furud::Reference.new(sheet: name, row: row, column: column))
+          value.is_a?(Float) && value.finite? && value == value.to_i ? value.to_i : value
         end.freeze
         duplicates << row if seen.key?(key)
         seen[key] = true
@@ -542,7 +546,7 @@ module Rukbat
       end
       @history << previous_state
       @redo.clear
-      update_calculated(changed)
+      update_calculated(stale_results(changed))
       notify_cells_changed(name)
       duplicates.length
     end
@@ -783,7 +787,7 @@ module Rukbat
       return false if @history.empty?
 
       @redo << snapshot
-      restore(@history.pop)
+      step_history(@history.pop)
       notify_cells_changed(nil)
       true
     end
@@ -792,7 +796,7 @@ module Rukbat
       return false if @redo.empty?
 
       @history << snapshot
-      restore(@redo.pop)
+      step_history(@redo.pop)
       notify_cells_changed(nil)
       true
     end
@@ -805,6 +809,26 @@ module Rukbat
 
     def bind_source(path, digest)
       @source_path, @source_digest = File.expand_path(path).freeze, digest
+    end
+
+    # Results by zero-based position. Unlike the inputs, these include spilled cells.
+    def calculated_sheet(name) = @calculated.fetch(name.to_s)
+
+    # Rows and columns up to the last populated cell. A sheet's own counts never
+    # shrink when its outermost cells are cleared.
+    def used_size(name, calculated: true)
+      sheets = [@sheets.fetch(name.to_s)]
+      sheets << calculated_sheet(name) if calculated
+      rows = columns = 0
+      sheets.each do |current|
+        next if current.row_count.zero? || current.column_count.zero?
+
+        current.each_in(0, 0, current.row_count - 1, current.column_count - 1) do |point, _value|
+          rows = point.row + 1 if point.row >= rows
+          columns = point.column + 1 if point.column >= columns
+        end
+      end
+      [rows, columns]
     end
 
     def reference(row, column, name)
@@ -821,19 +845,28 @@ module Rukbat
     end
 
     def validate_input_values!(references)
-      references.uniq.each do |ref|
-        validation = input_validation_at(ref.row, ref.column, sheet: ref.sheet)
-        next unless validation
+      return if @input_validations.empty?
 
-        value = @engine.value(ref)
-        next if value.nil?
+      references.uniq.each { |ref| validate_input_value!(ref) { @engine.value(ref) } }
+    end
 
-        whole_number = value.is_a?(Integer) || (value.is_a?(Float) && value.finite? && value == value.to_i)
-        next if whole_number && value >= validation.minimum && value <= validation.maximum
+    # Undoing a rejected edit rebuilds the engine, so a constant is checked first.
+    def validate_constant!(ref, value)
+      validate_input_value!(ref) { value } unless value.is_a?(String) && value.start_with?("=")
+    end
 
-        address = "#{Furud::Formula.column_name(ref.column)}#{ref.row}"
-        raise Error, "#{address} must be a whole number between #{validation.minimum} and #{validation.maximum}"
-      end
+    def validate_input_value!(ref)
+      validation = input_validation_at(ref.row, ref.column, sheet: ref.sheet)
+      return unless validation
+
+      value = yield
+      return if value.nil?
+
+      whole_number = value.is_a?(Integer) || (value.is_a?(Float) && value.finite? && value == value.to_i)
+      return if whole_number && value >= validation.minimum && value <= validation.maximum
+
+      address = "#{Furud::Formula.column_name(ref.column)}#{ref.row}"
+      raise Error, "#{address} must be a whole number between #{validation.minimum} and #{validation.maximum}"
     end
 
     def finite_pivot_number?(value)
@@ -894,7 +927,7 @@ module Rukbat
       raise Error, "sheet name must be at most 31 characters" if name.length > 31
       raise Error, "sheet name contains an invalid character" if name.match?(/[\\\/?*\[\]:]/)
 
-      name.freeze
+      -name
     end
 
     def structural_edit(type, at, count, name)
@@ -927,7 +960,7 @@ module Rukbat
       end
       @history << previous_state
       @redo.clear
-      update_calculated(changed)
+      update_calculated(stale_results(changed))
       notify_cells_changed(name)
       self
     rescue ArgumentError, TypeError
@@ -959,20 +992,33 @@ module Rukbat
       @redo.clear
     end
 
-    def snapshot = [@sheets.dup, @active_sheet, @names.dup, @formats.dup, @comments.dup,
-      @conditional_formats.dup, @hidden_rows.dup, @hidden_columns.dup, @frozen_panes.dup, @print_areas.dup,
-      @input_validations.dup]
+    # Only the two sheet tables are changed in place; the rest is replaced on every edit.
+    def snapshot = [@sheets.dup, @calculated.dup, @active_sheet, @names, @formats, @comments,
+      @conditional_formats, @hidden_rows, @hidden_columns, @frozen_panes, @print_areas,
+      @input_validations]
 
     def restore(state)
-      @sheets, @active_sheet, @names, @formats, @comments, @conditional_formats, @hidden_rows,
+      @sheets, calculated, @active_sheet, @names, @formats, @comments, @conditional_formats, @hidden_rows,
         @hidden_columns, @frozen_panes, @print_areas, @input_validations = state
-      rebuild_engine
+      rebuild_engine(calculated)
     end
 
-    def rebuild_engine
-      @engine = Furud::Engine.new(@source)
+    def step_history(state)
+      sheets, _calculated, _active_sheet, names = state
+      cells_unchanged = names == @names && sheets.keys == @sheets.keys &&
+        sheets.all? { |name, current| current.equal?(@sheets.fetch(name)) }
+      return restore(state) unless cells_unchanged
+
+      _sheets, _calculated, @active_sheet, _names, @formats, @comments, @conditional_formats, @hidden_rows,
+        @hidden_columns, @frozen_panes, @print_areas, @input_validations = state
+    end
+
+    # Starts from the results a snapshot recorded, since indexing them again
+    # costs more than comparing them.
+    def rebuild_engine(calculated = @calculated)
+      @engine = Furud::Engine.new
       @names.each { |name, area| @engine.define_name(name, area) }
-      @calculated = @sheets.to_h { |name, _sheet| [name, Denebola::Sheet.new] }
+      @calculated = @sheets.to_h { |name, _sheet| [name, calculated.fetch(name) { Denebola::Sheet.new }] }
       @sheets.each do |name, current|
         next if current.row_count.zero? || current.column_count.zero?
 
@@ -980,7 +1026,21 @@ module Rukbat
           @engine.set(Furud::Reference.new(sheet: name, row: point.row + 1, column: point.column + 1), value)
         end
       end
-      update_calculated(@engine.recalculate)
+      update_calculated(stale_results(@engine.recalculate))
+    end
+
+    # References whose recorded result differs from the engine's, including cells
+    # that no longer have one.
+    def stale_results(references)
+      recorded = {}
+      @calculated.each do |name, current|
+        next if current.row_count.zero? || current.column_count.zero?
+
+        current.each_in(0, 0, current.row_count - 1, current.column_count - 1) do |point, value|
+          recorded[Furud::Reference.new(sheet: name, row: point.row + 1, column: point.column + 1)] = value
+        end
+      end
+      (references | recorded.keys).reject { |ref| @engine.value(ref).eql?(recorded[ref]) }
     end
 
     def load_rows(rows, name)
@@ -993,7 +1053,7 @@ module Rukbat
 
           ref = Furud::Reference.new(sheet: name, row: row_index + 1, column: column_index + 1)
           validate_formula(value, ref)
-          changes << [row_index, column_index, value]
+          changes << [row_index, column_index, own_input(value)]
         end
       end
       current = @sheets.fetch(name)
@@ -1001,7 +1061,11 @@ module Rukbat
       changes.each do |row, column, value|
         @engine.set(Furud::Reference.new(sheet: name, row: row + 1, column: column + 1), value)
       end
-      update_calculated(@engine.recalculate)
+      # Constants are their own results, so when they prevail only the formula
+      # cells need indexing again.
+      formulas = changes.count { |_row, _column, value| value.is_a?(String) && value.start_with?("=") }
+      @calculated[name] = @sheets[name] if formulas * 2 < changes.length
+      update_calculated(stale_results(@engine.recalculate))
     end
 
     def update_calculated(references)
@@ -1025,12 +1089,15 @@ module Rukbat
 
     def update_sheet(current, changes)
       return current if changes.empty?
-      return current.set_many(changes) if current.respond_to?(:set_many)
+      return current.set_many(changes) if changes.length > 1 && current.respond_to?(:set_many)
 
       changes.reduce(current) do |sheet, (row, column, value)|
         value.nil? ? sheet.delete(row, column) : sheet.set(row, column, value)
       end
     end
+
+    # The caller keeps its string, so a later change to it must not reach a cell.
+    def own_input(value) = value.is_a?(String) ? -value : value
 
     def validate_formula(value, reference)
       Furud::Formula.parse(value, origin: reference) if value.is_a?(String) && value.start_with?("=")
@@ -1040,7 +1107,7 @@ module Rukbat
 
     def sheet_referenced?(name)
       @sheets.any? do |sheet_name, current|
-        next false if current.row_count.zero? || current.column_count.zero?
+        next false if sheet_name == name || current.row_count.zero? || current.column_count.zero?
 
         referenced = false
         current.each_in(0, 0, current.row_count - 1, current.column_count - 1) do |point, value|
@@ -1279,16 +1346,10 @@ module Rukbat
         end
       else
         deleted_end = operation.at + operation.count - 1
-        overlap = [last, deleted_end].min - [first, operation.at].max + 1
-        if overlap >= last - first + 1
-          return nil
-        elsif overlap.positive?
-          last -= overlap
-          first = operation.at if first >= operation.at
-        elsif first > deleted_end
-          first -= operation.count
-          last -= operation.count
-        end
+        return nil if first >= operation.at && last <= deleted_end
+
+        first = first > deleted_end ? first - operation.count : [first, operation.at].min
+        last = last > deleted_end ? last - operation.count : [last, operation.at - 1].min
       end
       axis == :row ? Furud::Area.new(sheet: area.sheet, top: first, left: area.left, bottom: last, right: area.right) :
         Furud::Area.new(sheet: area.sheet, top: area.top, left: first, bottom: area.bottom, right: last)

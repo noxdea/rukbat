@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Recalculate formulas that read a cell after it is cleared; they kept the old value until another edit.
+- Save spilled array results to CSV/TSV and include them in PDF extents, and leave out rows and columns that have been cleared.
+- Shrink named ranges, conditional rules, input rules, and print areas correctly when a deletion overlaps their start.
+- Drop stale results from range summaries after rows or columns with spilled values are deleted.
+- Allow removing a sheet that only its own formulas reference, and return the name from `add_sheet` as documented.
+- Read numbers such as `5.` from CSV on Ruby 3.2 and 3.3 instead of failing.
+- Keep cells unchanged when the caller later modifies a string it passed in.
+- Treat `1` and `1.0` as equal when removing duplicate rows.
+- Undo, redo, reject invalid input, and import constant data faster.
+
 ## 0.4.0 — 2026-09-24
 
 - Export spreadsheet pages through Zaniah vector recording and Okab PDF drawing while preserving pagination, formatting, and searchable text.

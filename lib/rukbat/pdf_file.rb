@@ -20,11 +20,12 @@ module Rukbat
     def render(workbook, font:, sheet: workbook.active_sheet, font_db: nil)
       font = normalize_font(font)
       font_cache = {}
-      current = workbook.sheet(sheet)
+      workbook.sheet(sheet)
       area = workbook.print_area(sheet: sheet)
       origin_row, origin_column = area ? [area.top - 1, area.left - 1] : [0, 0]
-      rows = area ? area.bottom - area.top + 1 : [current.row_count, 1].max
-      columns = area ? area.right - area.left + 1 : [current.column_count, 1].max
+      rows, columns = if area then [area.bottom - area.top + 1, area.right - area.left + 1]
+      else workbook.__send__(:used_size, sheet).map { |size| [size, 1].max }
+      end
       raise Error, "PDF export exceeds #{MAX_CELLS} cells" if rows * columns > MAX_CELLS
 
       renderer = Zaniah::TextSystem::Renderer.new(font: font.face)
