@@ -102,7 +102,8 @@ module Rukbat
 
       row = origin_row + row_offset + row_index
       column = origin_column + column_offset + column_index
-      workbook.presentation_at(row, column, sheet: sheet)
+      text, style = workbook.presentation_at(row, column, sheet: sheet)
+      [text, style.merge(horizontal_alignment: workbook.alignment_at(row, column, sheet: sheet))]
     end
     private_class_method :cell_text
 

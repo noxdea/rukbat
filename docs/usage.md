@@ -65,7 +65,7 @@ failure leaves an inline edit open so you can correct it or press Escape.
 | **Bold** | Toggle bold using the active cell's current setting. |
 | **Fill** | Apply a pale yellow background. |
 | **A− / A+** | Decrease or increase font size, from 6 to 72. |
-| **Align** | Cycle left, center, and right alignment. |
+| **Align** | Cycle left, center, and right alignment. Numbers start on the right, other values on the left. |
 | **Text color** | Apply red text. |
 | **Border** | Apply a gray cell border. |
 | **> 0** | Highlight positive values in green. |

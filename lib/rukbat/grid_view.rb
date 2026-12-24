@@ -525,8 +525,7 @@ module Rukbat
     end
 
     def cycle_alignment
-      current = @workbook.format_at(*@active_cell).fetch(:horizontal_alignment, :left)
-      alignment = {left: :center, center: :right, right: :left}.fetch(current, :left)
+      alignment = {left: :center, center: :right, right: :left}.fetch(@workbook.alignment_at(*@active_cell))
       apply_format(horizontal_alignment: alignment)
     end
 
@@ -675,42 +674,40 @@ module Rukbat
       return @rendered_cells[key] if @rendered_cells.key?(key)
 
       content = if row.zero?
-        UI::Label.new(column.zero? ? "" : column_name(column), size: :sm, wrap: :none)
+        header_cell(column.zero? ? "" : column_name(column))
       elsif column.zero?
-        UI::Label.new(row.to_s, size: :sm, wrap: :none)
+        header_cell(row.to_s)
       else
-        render_data_cell(row, column, bounds)
+        render_data_cell(row, column)
       end
       @rendered_cells[key] = content
     rescue Rukbat::Error
       @rendered_cells[key] = UI::Label.new("", size: :sm)
     end
 
-    def render_data_cell(row, column, bounds)
+    def header_cell(text)
+      Zaniah::Div.new.flex_row.w_full.h_full.items_center.style(justify_content: :center)
+        .child(UI::Label.new(text, size: :sm, wrap: :none))
+    end
+
+    def render_data_cell(row, column)
       return @inline_editor if @editing_cell == [row, column]
 
       text, style = @workbook.presentation_at(row, column)
       text = text.encode(Encoding::UTF_8)
       comment = @workbook.comment_at(row, column)
-      if style.empty? && comment.nil?
-        line_height = 12 * 1.4
-        content = Zaniah::Text.new(text, size: 12, color: @cx.theme.colors.text, wrap: :none)
-          .style(margin_top: [(bounds.height - line_height) / 2, 0].max)
-        return content if text.length * 6 < bounds.width && text.ascii_only?
-
-        return Zaniah::Div.new.w_full.h_full.child(content) # A bare text would run over the next cells.
-      end
+      return if text.empty? && style.empty? && comment.nil?
 
       font = if style[:font_family] || style[:bold] || style[:italic]
         @cx.text_system&.font_db&.find(family: style[:font_family],
           weight: style[:bold] ? 700 : 400, style: style[:italic] ? :italic : :normal)
       end
-      alignment = {left: :start, center: :center, right: :end}.fetch(style[:horizontal_alignment], :start)
+      alignment = {left: :start, center: :center, right: :end}.fetch(@workbook.alignment_at(row, column))
       vertical = {top: :start, middle: :center, bottom: :end}.fetch(style[:vertical_alignment], :center)
       content = Zaniah::Text.new(text, size: style[:font_size] || 12, color: style[:color] || @cx.theme.colors.text,
-        font: font, wrap: :none, align: alignment)
+        font: font, wrap: :none)
       cell = Zaniah::Div.new.flex_row.w_full.h_full.p([1, 4])
-        .style(align_items: vertical, background: style[:background] || "#0000",
+        .style(align_items: vertical, justify_content: alignment, background: style[:background] || "#0000",
           border: style[:border_width] || 0, border_color: style[:border_color])
         .child(content)
       cell.tooltip(comment) if comment

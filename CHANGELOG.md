@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Align numbers to the right in the grid and in PDF files unless the cell has its own alignment.
+- Apply the **Align** setting in the grid, which drew every cell left-aligned.
+- Center row and column headings, and give unformatted cells the same padding as formatted ones.
+
 ## 0.4.1 — 2026-12-24
 
 - Require Furud 0.2, whose changelog lists the formula results that change.

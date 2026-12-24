@@ -651,6 +651,13 @@ module Rukbat
       [text, style.freeze]
     end
 
+    # Numbers align right unless the cell format says otherwise.
+    def alignment_at(row, column, sheet: @active_sheet)
+      format_at(row, column, sheet: sheet).fetch(:horizontal_alignment) do
+        self[row, column, sheet: sheet].is_a?(Numeric) ? :right : :left
+      end
+    end
+
     def set_comment(row, column, text, sheet: @active_sheet)
       ref = reference(row, column, sheet)
       raise Error, "comment must be a String or nil" unless text.nil? || text.is_a?(String)

@@ -87,6 +87,7 @@ module Rukbat
     def format_range: (Integer top, Integer left, Integer bottom, Integer right, ?sheet: String, **untyped properties) -> self
     def format_at: (Integer row, Integer column, ?sheet: String) -> Hash[Symbol, untyped]
     def presentation_at: (Integer row, Integer column, ?sheet: String) -> [String, Hash[Symbol, untyped]]
+    def alignment_at: (Integer row, Integer column, ?sheet: String) -> (:left | :center | :right)
     def set_comment: (Integer row, Integer column, String? text, ?sheet: String) -> self
     def comment_at: (Integer row, Integer column, ?sheet: String) -> String?
     def add_conditional_format: (Integer top, Integer left, Integer bottom, Integer right, operator: Symbol | String, value: untyped, style: Hash[Symbol, untyped], ?sheet: String) -> self

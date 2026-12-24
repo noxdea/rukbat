@@ -5,6 +5,34 @@ RSpec.describe Rukbat::GridView do
     Zaniah::UI::Grid::Area.new(rows: rows, columns: columns)
   end
 
+  it "places numbers on the right, other values on the left, and follows the Align button" do
+    workbook = Rukbat::Workbook.from_rows([["text", 12, "=1+2"]])
+    view = described_class.new(workbook)
+    app = Zaniah::App.new
+    window = app.open_window(backend: :headless, width: 1000, height: 700) { view }
+    window.text_system = Zaniah::TextSystem::Renderer.new
+    gaps = lambda do
+      2.times { window.tick }
+      (1..3).map do |column|
+        cell = view.instance_variable_get(:@rendered_cells).find { |key, _| key[1, 2] == [1, column] }.last
+        box, text = cell.layout_node.bounds, cell.children.first.layout_node.bounds
+        [(text.x - box.x).round, (box.right - text.right).round]
+      end
+    end
+
+    text, number, formula = gaps.call
+    expect([text.first, number.last, formula.last]).to eq([4, 4, 4])
+    expect([text.last, number.first, formula.first]).to all(be > 40)
+
+    view.instance_variable_set(:@active_cell, [1, 1])
+    view.__send__(:cycle_alignment)
+    left, right = gaps.call.first
+    expect(left).to be_within(1).of(right)
+  ensure
+    window&.close
+    app&.executor&.shutdown
+  end
+
   it "copies blank source cells over destination values" do
     workbook = Rukbat::Workbook.new
     workbook.set(1, 2, 9)
@@ -262,15 +290,22 @@ RSpec.describe Rukbat::GridView do
   end
 
   it "keeps long text inside its cell" do
-    view = described_class.new(Rukbat::Workbook.from_rows([["short", "a text that is wider than one column"]]))
-    window = Zaniah::Platform::Headless::Window.new(width: 800, height: 600)
-    view.request_layout(Zaniah::FrameContext.new(window))
-    bounds = Zaniah::Bounds.new(0, 0, 112, 24)
+    neighbor = ["short", "a text that is wider than one column"].map do |value|
+      view = described_class.new(Rukbat::Workbook.from_rows([[value]]))
+      app = Zaniah::App.new
+      window = app.open_window(backend: :headless, width: 800, height: 600) { view }
+      window.text_system = Zaniah::TextSystem::Renderer.new
+      2.times { window.tick }
+      grid = view.grid.layout_node.bounds
+      left = (grid.x + 52 + 112 + 1).to_i
+      pixels = window.device.pixels
+      (0...24).map { |row| pixels.byteslice(((grid.y.to_i + 24 + row) * 800 + left) * 4, 110 * 4) }
+    ensure
+      window&.close
+      app&.executor&.shutdown
+    end
 
-    expect(view.__send__(:render_cell, 1, 1, bounds)).to be_a(Zaniah::Text)
-    expect(view.__send__(:render_cell, 1, 2, bounds)).to be_a(Zaniah::Div)
-  ensure
-    window&.close
+    expect(neighbor.last).to eq(neighbor.first)
   end
 
   it "continues series down and across, repeats other inputs, and fills once when a drag ends" do
@@ -463,8 +498,8 @@ RSpec.describe Rukbat::GridView do
     view.request_layout(context)
 
     expect(calls).to contain_exactly([1, 1], [1, 2])
-    expect(view.__send__(:render_cell, 1, 1, Zaniah::Bounds.new(0, 0, 112, 24)).text).to eq("after")
-    expect(view.__send__(:render_cell, 1, 2, Zaniah::Bounds.new(112, 0, 112, 24)).text).to eq("after")
+    expect(view.__send__(:render_cell, 1, 1, Zaniah::Bounds.new(0, 0, 112, 24)).children.first.text).to eq("after")
+    expect(view.__send__(:render_cell, 1, 2, Zaniah::Bounds.new(112, 0, 112, 24)).children.first.text).to eq("after")
 
     calls.clear
     workbook.format_range(1, 1, 1, 1, bold: true)

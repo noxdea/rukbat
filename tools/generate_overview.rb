@@ -16,6 +16,7 @@ book = Rukbat::Workbook.from_rows([
 raise "Example total is incorrect" unless book[6, 4] == 126_000
 
 book.format_range(1, 1, 1, 4, bold: true, background: "#25364A", color: "#FFFFFF")
+book.format_range(1, 2, 1, 4, horizontal_alignment: :right)
 book.format_range(2, 2, 6, 4, number_format: "#,##0.00")
 book.format_range(6, 1, 6, 4, bold: true, background: "#FFF2CC", color: "#20242C")
 view = Rukbat::GridView.new(book)
@@ -28,7 +29,7 @@ begin
   view.instance_variable_set(:@active_cell, [6, 4])
   view.__send__(:sync_formula_field)
   view.__send__(:update_status)
-  window.tick
+  2.times { window.tick } # The grid learns its size from the first layout.
   output = File.expand_path("../docs/media/overview.png", __dir__)
   FileUtils.mkdir_p(File.dirname(output))
   window.write_png(output)
