@@ -289,15 +289,17 @@ RSpec.describe Rukbat::GridView do
     app&.executor&.shutdown
   end
 
-  it "keeps long text inside its cell" do
+  it "keeps long right-aligned text out of the cell on its left" do
     neighbor = ["short", "a text that is wider than one column"].map do |value|
-      view = described_class.new(Rukbat::Workbook.from_rows([[value]]))
+      workbook = Rukbat::Workbook.from_rows([[nil, value]])
+      workbook.format_range(1, 2, 1, 2, horizontal_alignment: :right)
+      view = described_class.new(workbook)
       app = Zaniah::App.new
       window = app.open_window(backend: :headless, width: 800, height: 600) { view }
       window.text_system = Zaniah::TextSystem::Renderer.new
       2.times { window.tick }
       grid = view.grid.layout_node.bounds
-      left = (grid.x + 52 + 112 + 1).to_i
+      left = (grid.x + 52 + 1).to_i
       pixels = window.device.pixels
       (0...24).map { |row| pixels.byteslice(((grid.y.to_i + 24 + row) * 800 + left) * 4, 110 * 4) }
     ensure
