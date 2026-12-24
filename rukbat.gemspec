@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "denebola", ">= 0.3", "< 0.5"
   spec.add_dependency "csv", "~> 3.3"
-  spec.add_dependency "furud", "~> 0.1.0"
+  spec.add_dependency "furud", "~> 0.2.0"
   spec.add_dependency "gienah", "~> 0.1.0"
   spec.add_dependency "kochab", "~> 0.2.0"
   spec.add_dependency "menkar", "~> 0.1.0"
