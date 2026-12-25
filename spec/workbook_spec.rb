@@ -149,4 +149,27 @@ RSpec.describe Rukbat::Workbook do
       expect(workbook.sheet_names).to eq(%w[Sheet1 Other])
     end
   end
+
+  it "undoes and redoes edits like a workbook that is built again" do
+    workbook = described_class.from_rows(Array.new(6) { |row| [row, "=A#{row + 1}*2", "=SUM(A1:A6)"] })
+    results = -> { (1..8).map { |row| (1..4).map { |column| [workbook.input_at(row, column), workbook[row, column]] } } }
+    states = [results.call]
+    [[1, 1, 10], [2, 2, "=SEQUENCE(4)"], [4, 2, "in the way"], [4, 2, nil], [1, 3, "=B2+B4"]].each do |row, column, value|
+      workbook.set(row, column, value)
+      states << results.call
+    end
+
+    states[0...-1].reverse_each { |state| workbook.undo; expect(results.call).to eq(state) }
+    states.drop(1).each { |state| workbook.redo; expect(results.call).to eq(state) }
+  end
+
+  it "keeps its results after it refuses a value" do
+    workbook = described_class.from_rows([[1, "=A1*2"], [2, "=A2*2"], [3, "=A3*2"]])
+    workbook.set_whole_number_validation(1, 1, 3, 1, minimum: 0, maximum: 9)
+
+    expect { workbook.set(2, 1, 50) }.to raise_error(Rukbat::Error)
+    expect((1..3).map { |row| [workbook[row, 1], workbook[row, 2]] }).to eq([[1, 2], [2, 4], [3, 6]])
+    workbook.set(2, 1, 5)
+    expect(workbook[2, 2]).to eq(10)
+  end
 end

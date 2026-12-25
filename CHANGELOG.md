@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Undo and redo an edit of a large sheet, or refuse an invalid value in it, about 15 times as fast. In a sheet of 100,000 cells, an undo took 4 seconds.
+- Open a large sheet in about a third less time.
 - Align numbers to the right in the grid and in PDF files unless the cell has its own alignment.
 - Apply the **Align** setting in the grid, which drew every cell left-aligned.
 - Center row and column headings, and give unformatted cells the same padding as formatted ones.
