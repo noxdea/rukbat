@@ -186,7 +186,7 @@ module Rukbat
       begin
         validate_input_values!([ref, *changed])
       rescue Error
-        rebuild_engine
+        reset_inputs([ref], changed)
         raise
       end
       record_history
@@ -232,7 +232,7 @@ module Rukbat
       begin
         validate_input_values!([*changes_to_apply.map { |_change, cell, _value| cell }, *changed])
       rescue Error
-        rebuild_engine
+        reset_inputs(changes_to_apply.map { |_change, cell, _value| cell }, changed)
         raise
       end
       record_history
@@ -253,7 +253,7 @@ module Rukbat
       begin
         validate_input_values!([ref, *changed])
       rescue Error
-        rebuild_engine
+        reset_inputs([ref], changed)
         raise
       end
       record_history
@@ -1046,12 +1046,35 @@ module Rukbat
 
     def step_history(state)
       sheets, _calculated, _active_sheet, names = state
-      cells_unchanged = names == @names && sheets.keys == @sheets.keys &&
-        sheets.all? { |name, current| current.equal?(@sheets.fetch(name)) }
-      return restore(state) unless cells_unchanged
+      return restore(state) unless names == @names && sheets.keys == @sheets.keys
 
-      _sheets, _calculated, @active_sheet, _names, @formats, @comments, @conditional_formats, @hidden_rows,
+      changed = sheets.flat_map { |name, current| changed_inputs(name, @sheets.fetch(name), current) }
+      return restore(state) if changed.length * 2 > sheets.each_value.sum { |current| current.cell_count }
+
+      @sheets, _calculated, @active_sheet, _names, @formats, @comments, @conditional_formats, @hidden_rows,
         @hidden_columns, @frozen_panes, @print_areas, @input_validations = state
+      reset_inputs(changed) unless changed.empty?
+    end
+
+    def changed_inputs(name, before, after)
+      return [] if before.equal?(after)
+
+      inputs = [before, after].map do |current|
+        found = {}
+        current.each_in(0, 0, current.row_count - 1, current.column_count - 1) { |point, value| found[[point.row, point.column]] = value } unless current.row_count.zero? || current.column_count.zero?
+        found
+      end
+      inputs.reduce { |old, new| (old.keys | new.keys).reject { |point| old[point].eql?(new[point]) } }
+        .map { |row, column| Furud::Reference.new(sheet: name, row: row + 1, column: column + 1) }
+    end
+
+    # Gives the engine what the sheets hold in some cells, which costs far less than rebuilding it.
+    def reset_inputs(references, changed = [])
+      references.each do |ref|
+        input = @sheets.fetch(ref.sheet)[ref.row - 1, ref.column - 1]
+        input.nil? ? @engine.clear(ref) : @engine.set(ref, input)
+      end
+      update_calculated(changed | @engine.recalculate | references)
     end
 
     # Starts from the results a snapshot recorded, since indexing them again
@@ -1092,8 +1115,6 @@ module Rukbat
           raise Error, "CSV exceeds sheet column limit" if column_index >= MAX_COLUMNS
           next if value.nil?
 
-          ref = Furud::Reference.new(sheet: name, row: row_index + 1, column: column_index + 1)
-          validate_formula(value, ref)
           changes << [row_index, column_index, own_input(value)]
         end
       end
@@ -1101,6 +1122,8 @@ module Rukbat
       @sheets[name] = update_sheet(current, changes) unless changes.empty?
       changes.each do |row, column, value|
         @engine.set(Furud::Reference.new(sheet: name, row: row + 1, column: column + 1), value)
+      rescue Furud::ParseError => error
+        raise Error, "invalid formula: #{error.message}"
       end
       # Constants are their own results, so when they prevail only the formula
       # cells need indexing again.
