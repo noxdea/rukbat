@@ -1129,7 +1129,8 @@ module Rukbat
       # cells need indexing again.
       formulas = changes.count { |_row, _column, value| value.is_a?(String) && value.start_with?("=") }
       @calculated[name] = @sheets[name] if formulas * 2 < changes.length
-      update_calculated(stale_results(@engine.recalculate))
+      results = @engine.recalculate
+      update_calculated(stale_results(results)) if formulas.positive?
     end
 
     def update_calculated(references)
