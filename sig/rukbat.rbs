@@ -119,6 +119,11 @@ module Rukbat
     def self.parse_cell: (String value) -> untyped
   end
 
+  module XLSXFile
+    def self.read: (String path) -> Workbook
+    def self.write: (Workbook workbook, String path, ?expected_digest: String | Symbol | nil) -> String
+  end
+
   module PDFFile
     def self.render: (Workbook workbook, font: untyped, ?sheet: String, ?font_db: untyped) -> String
     def self.write: (Workbook workbook, String path, font: untyped, ?sheet: String, ?font_db: untyped) -> String

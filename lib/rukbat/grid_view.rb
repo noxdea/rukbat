@@ -66,6 +66,7 @@ module Rukbat
       @delete_columns_button = UI::Button.new("Delete cols", size: :sm, variant: :ghost).on_click { edit_structure(:delete_columns) }
       @set_print_area_button = UI::Button.new("Set print area", size: :sm, variant: :ghost).on_click { set_print_area }
       @clear_print_area_button = UI::Button.new("Clear print area", size: :sm, variant: :ghost).on_click { clear_print_area }
+      @export_xlsx_button = UI::Button.new("Export XLSX", size: :sm, variant: :ghost).on_click { export_xlsx }
       @export_pdf_button = UI::Button.new("Export PDF", size: :sm, variant: :ghost).on_click { export_pdf }
       @validation_min_field = UI::TextField.new("")
       @validation_max_field = UI::TextField.new("")
@@ -153,7 +154,8 @@ module Rukbat
       structure_toolbar = Zaniah::Div.new.flex_row.items_center.gap(cx.theme.spacing[1])
         .child(@insert_row_button).child(@delete_rows_button)
         .child(@insert_column_button).child(@delete_columns_button)
-        .child(@set_print_area_button).child(@clear_print_area_button).child(@export_pdf_button)
+        .child(@set_print_area_button).child(@clear_print_area_button)
+        .child(@export_xlsx_button).child(@export_pdf_button)
       validation_toolbar = Zaniah::Div.new.flex_row.items_center.gap(cx.theme.spacing[1])
         .child(UI::Label.new("Whole numbers", size: :sm))
         .child(UI::Label.new("Min", size: :sm)).child(@validation_min_field.style(width: 72))
@@ -608,6 +610,24 @@ module Rukbat
       request_frame
       true
     rescue Rukbat::Error => error
+      @status = error.message
+      request_frame
+      false
+    end
+
+    def export_xlsx
+      window = @cx&.window
+      raise Rukbat::Error, "XLSX export requires an interactive window" unless window&.respond_to?(:prompt_for_paths)
+
+      path = window.prompt_for_paths(save: true).first
+      return false unless path
+      path = "#{path}.xlsx" if File.extname(path).empty?
+
+      XLSXFile.write(@workbook, path, expected_digest: @workbook.source_digest_for(path).then { |digest| digest == :absent ? nil : digest })
+      @status = "Exported #{File.basename(path)}"
+      request_frame
+      true
+    rescue Rukbat::Error, ArgumentError => error
       @status = error.message
       request_frame
       false

@@ -7,7 +7,7 @@ require "rukbat"
 begin
 options = {delimiter: :comma}
 parser = OptionParser.new do |opts|
-  opts.banner = "Usage: rukbat [options] FILE.csv|FILE.tsv"
+  opts.banner = "Usage: rukbat [options] FILE.csv|FILE.tsv|FILE.xlsx"
   opts.on("-t", "--tsv", "Use tab-separated values") { options[:delimiter] = :tsv }
   opts.on("--export-pdf PATH", "Write the workbook as PDF and exit") { |path| options[:pdf] = path }
   opts.on("--font PATH", "TrueType font to embed in PDF output") { |path| options[:font] = path }
@@ -19,7 +19,10 @@ abort parser.to_s unless ARGV.length == 1
 
 path = File.expand_path(ARGV.fetch(0))
 delimiter = options[:delimiter] == :tsv || File.extname(path).downcase == ".tsv" ? :tsv : :comma
-workbook = File.file?(path) ? Rukbat::CSVFile.read(path, delimiter: delimiter) : Rukbat::Workbook.new
+workbook = if !File.file?(path) then Rukbat::Workbook.new
+elsif File.extname(path).casecmp?(".xlsx") then Rukbat::XLSXFile.read(path)
+else Rukbat::CSVFile.read(path, delimiter: delimiter)
+end
 if options[:pdf]
   abort "--font PATH is required for PDF export" unless options[:font]
   Rukbat::PDFFile.write(workbook, options[:pdf], font: options[:font])

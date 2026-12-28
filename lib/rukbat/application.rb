@@ -20,7 +20,11 @@ module Rukbat
     end
 
     def save
-      CSVFile.write(@workbook, @path, delimiter: @delimiter)
+      if File.extname(@path).casecmp?(".xlsx")
+        XLSXFile.write(@workbook, @path)
+      else
+        CSVFile.write(@workbook, @path, delimiter: @delimiter)
+      end
       "Saved #{File.basename(@path)}"
     end
 

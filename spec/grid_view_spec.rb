@@ -675,4 +675,17 @@ RSpec.describe Rukbat::GridView do
       expect(view.status).to include("Exported")
     end
   end
+
+  it "exports XLSX to the path that the user picks" do
+    Dir.mktmpdir do |directory|
+      view = described_class.new(Rukbat::Workbook.from_rows([[2, "=A1*2"]]))
+      window = double("window", request_frame: nil)
+      allow(window).to receive(:prompt_for_paths).and_return([File.join(directory, "book")], [File.join(directory, "book.xlsx")], [])
+      view.instance_variable_set(:@cx, double(window: window))
+
+      expect(Array.new(3) { view.__send__(:export_xlsx) }).to eq([true, true, false])
+      expect(view.status).to eq("Exported book.xlsx")
+      expect(Rukbat::XLSXFile.read(File.join(directory, "book.xlsx"))[1, 2]).to eq(4)
+    end
+  end
 end

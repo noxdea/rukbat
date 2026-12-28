@@ -1,7 +1,7 @@
 <h1 align="center">Rukbat</h1>
 
 <p align="center">
-  <strong>A Ruby spreadsheet editor with sparse sheets, live formulas, and CSV/TSV workflows.</strong>
+  <strong>A Ruby spreadsheet editor with sparse sheets, live formulas, and CSV, TSV, and XLSX files.</strong>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 
 ---
 
-Rukbat opens CSV and TSV files in a desktop editor or an interactive terminal,
+Rukbat opens CSV, TSV, and XLSX files in a desktop editor or an interactive terminal,
 with live formulas, range summaries, and charts. The same workbook is available
 as a Ruby API. It combines [Denebola](https://github.com/noxdea/denebola)'s
 persistent sparse sheets with [Furud](https://github.com/noxdea/furud)'s formula
@@ -37,6 +37,7 @@ engine and [Zaniah](https://github.com/noxdea/zaniah)'s interface.
 - Format cells, sort and filter ranges, remove duplicate rows, and find or replace text.
 - Add comments, named ranges, conditional highlights, and whole-number input rules.
 - Create static Sum or Count pivots and line, bar, pie, donut, scatter, area, or stacked charts.
+- Open XLSX workbooks with their formulas and save them without losing the styles, charts, and other content that Rukbat does not show.
 - Import CSV/TSV with encoding detection, export UTF-8 data, and produce searchable PDFs with an embedded font.
 - Use the workbook directly from Ruby without opening an editor.
 
@@ -63,6 +64,7 @@ Open an existing CSV, start an empty workbook at a new path, or use TSV:
 rukbat sales.csv
 rukbat new.csv
 rukbat data.tsv
+rukbat budget.xlsx
 rukbat --tsv data.txt
 ```
 
@@ -104,6 +106,10 @@ for batch edits, formatting, validation, pivots, and file operations.
 
 ## Files and limits
 
+**XLSX keeps all sheets, formulas, number formats, named ranges, and print areas.**
+Fonts, column widths, charts, and other content of an opened file stay in it;
+formatting and comments that you add in Rukbat are not saved.
+
 **CSV/TSV saves only the active sheet, with calculated formula values by
 default.** Other sheets, formatting, comments, named ranges, validation,
 charts, and undo history are not stored. Use `values: :input` in the Ruby API
@@ -113,6 +119,7 @@ to export formula expressions. A loaded file's save checks for external changes.
 book = Rukbat::CSVFile.read("sales.csv", hint: "Windows-31J")
 Rukbat::CSVFile.write(book, "sales-export.csv")
 Rukbat::CSVFile.write(book, "formulas.tsv", delimiter: :tsv, values: :input)
+Rukbat::XLSXFile.write(book, "sales.xlsx")
 ```
 
 Export a PDF without opening the editor:
@@ -126,8 +133,8 @@ The editor's print area limits PDF output for the current session. Pivot tables
 are static snapshots; activate the pivot sheet before saving its summary.
 
 Workbooks support 1,048,576 rows and 16,384 columns. CSV/TSV export is limited
-to 10 million cells; PDF export to 100,000 cells. Rukbat does not open or save
-XLSX/ODS. See [files, exports, and limits](https://noxdea.github.io/rukbat/docs/files.html)
+to 10 million cells; XLSX files and PDF export to 100,000 cells. Rukbat does not
+open or save ODS. See [files, exports, and limits](https://noxdea.github.io/rukbat/docs/files.html)
 for preservation details, operation limits, and troubleshooting.
 
 ## Documentation

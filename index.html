@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#020617">
-    <meta name="description" content="Rukbat is a Ruby spreadsheet editor for CSV and TSV, with live formulas, sparse sheets, charts, and a workbook API.">
+    <meta name="description" content="Rukbat is a Ruby spreadsheet editor for CSV, TSV, and XLSX, with live formulas, sparse sheets, charts, and a workbook API.">
     <meta property="og:title" content="Rukbat — The spreadsheet, at home in Ruby">
     <meta property="og:description" content="Open a CSV, calculate with live formulas, and work in a desktop editor, terminal, or Ruby script.">
     <meta property="og:type" content="website">
@@ -42,7 +42,7 @@
           <p>Start with a sheet</p>
           <pre><code>gem install rukbat
 rukbat sales.csv</code></pre>
-          <p class="requirements">Ruby 3.2 or newer. CSV and TSV input.</p>
+          <p class="requirements">Ruby 3.2 or newer. CSV, TSV, and XLSX files.</p>
         </div>
         <figure class="application-preview">
           <a href="docs/usage.html"><img src="docs/media/overview.png" width="1440" height="860" alt="Rukbat showing quarterly sales, calculated yearly totals, formatting controls, and a bar chart." fetchpriority="high"></a>
@@ -79,7 +79,7 @@ rukbat sales.csv</code></pre>
           <div>
             <h2 id="install-title">Calculate your first total.</h2>
             <p>Put <code>12</code> in A1, <code>30</code> in A2, and <code>=SUM(A1:A2)</code> in B1. Change an input and the result updates.</p>
-            <p>Save writes the active sheet's calculated values. CSV/TSV does not retain other sheets or formatting, and Rukbat does not read XLSX or ODS.</p>
+            <p>Save writes the active sheet's calculated values. CSV/TSV does not retain other sheets or formatting; XLSX files keep every sheet and formula.</p>
             <a class="quiet-link" href="docs/files.html">Read about files and limits</a>
           </div>
           <div class="commands">

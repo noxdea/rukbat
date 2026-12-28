@@ -1,6 +1,6 @@
 ---
 title: Files, exports, and limits
-description: Understand what CSV and TSV preserve, export searchable PDFs, and resolve file errors.
+description: Open and save XLSX, understand what CSV and TSV preserve, export searchable PDFs, and resolve file errors.
 ---
 
 * On this page
@@ -16,7 +16,7 @@ rukbat --tsv data.txt
 
 A `.tsv` extension selects tab-separated values automatically. `--tsv` forces
 tab-separated input and output for another extension. Other filenames use
-commas. Rukbat does not open or save XLSX or ODS files.
+commas, except [XLSX workbooks](#xlsx-workbooks). Rukbat does not open or save ODS files.
 
 [Menkar](https://github.com/noxdea/menkar) detects and decodes the input's text
 encoding. Empty fields become blank cells; integer and finite decimal literals
@@ -64,6 +64,54 @@ Saving a loaded file checks its content digest and rejects changes made by
 another process since loading or the last successful save. This is an advisory
 check, not a lock against another writer racing the final rename.
 
+## XLSX workbooks
+
+```sh
+rukbat budget.xlsx
+```
+
+Rukbat opens every sheet with its values, formulas, number formats, named ranges,
+and print areas. **Save** writes all sheets back to the file. A new path that ends
+in `.xlsx` starts an empty workbook. **Export XLSX** writes any workbook, including
+one from a CSV file, to a path that you choose.
+
+Saving changes only the cells that you edited and the results of formulas.
+Everything that Rukbat does not show stays in the file: fonts, colors, column
+widths, merged cells, conditional formats, charts, images, comments, and tables.
+
+| Your change in Rukbat | XLSX save |
+| --- | --- |
+| Values, formulas, new sheets | Saved |
+| Number formats, named ranges, print areas | Saved |
+| Fonts, colors, borders, alignment | Not saved |
+| Comments, conditional highlights, input-validation rules | Not saved |
+| Hidden rows/columns, frozen panes, charts | Not saved |
+
+After you insert or delete rows or columns, or rename or remove a sheet, the
+styles of the file no longer fit its cells. Rukbat then refuses to save over that
+file. Undo the change, or choose **Export XLSX** to write the cells, number
+formats, names, and print areas to another file without the other styles.
+
+Rukbat cannot calculate some formulas, such as those with structured table
+references like `Table1[Price]`. It shows the result saved in the file and adds a
+comment with the formula to the cell. The result does not follow your edits in
+Rukbat; the formula stays in the file, and Excel calculates it when it opens the
+file.
+
+From Ruby:
+
+```ruby
+book = Rukbat::XLSXFile.read("budget.xlsx")
+book.set(2, 2, 1_200)
+Rukbat::XLSXFile.write(book, "budget.xlsx")
+Rukbat::XLSXFile.write(book, "copy.xlsx")
+```
+
+[Lesath](https://github.com/noxdea/lesath) reads and writes the files. It
+rejects workbooks with macros, pivot tables, external links, or encryption, and
+workbooks with more than 100,000 populated cells. Rukbat also rejects workbooks
+that count dates from 1904.
+
 ## Export a searchable PDF
 
 Select an area and choose **Set print area** to restrict PDF output. Without a
@@ -105,6 +153,7 @@ when reopening CSV/TSV.
 | Pivot result | 10,000 groups |
 | Whole-number validation | 256 ranges per workbook |
 | Conditional formatting | 256 rules per workbook |
+| XLSX workbook | 100,000 populated cells in 200 sheets |
 | CSV/TSV export | 10,000,000 cells in the used rectangle |
 | PDF export | 100,000 cells in the output rectangle |
 
@@ -119,12 +168,12 @@ PDFs or export a smaller workbook for CSV/TSV.
 - **“no display or interactive terminal is available”:** use a supported
   desktop session or an interactive terminal. For automation, use the Ruby API
   or `--export-pdf`.
-- **“CSV file changed since it was loaded”:** keep the external file, reopen it,
+- **“CSV file changed since it was loaded” / “XLSX file changed since it was loaded”:** keep the external file, reopen it,
   and reconcile your edits. From Ruby, write your edited workbook to a different
   path to keep both versions.
 - **“CSV target directory does not exist”:** create the output's parent directory.
 - **“invalid CSV” / “CSV input is binary”:** check the file format and delimiter;
-  an XLSX file is not CSV.
+  an XLSX file needs the extension `.xlsx`.
 - **PDF font or cell-limit errors:** supply an embeddable font with the required
   glyphs and reduce the print area. The status bar or command-line error explains
   the failed operation.

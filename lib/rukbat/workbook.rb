@@ -55,8 +55,9 @@ module Rukbat
       @change_observers = []
       @engine = Furud::Engine.new
       @engine.sheet_names = @sheets.keys
-      @source_path = nil
-      @source_digest = :absent
+      @constant_names = {}.freeze
+      @sources = {}
+      @layout = Object.new
     end
 
     def sheet_names = @sheets.keys.freeze
@@ -113,6 +114,7 @@ module Rukbat
       end
 
       record_history
+      @layout = Object.new
       @sheets = sheets
       @calculated = @calculated.transform_keys(&renamed)
       @names = @names.transform_values(&move_area).freeze
@@ -139,6 +141,7 @@ module Rukbat
       raise Error, "cannot remove referenced sheet: #{name}" if sheet_referenced?(name)
 
       record_history
+      @layout = Object.new
       @sheets = @sheets.reject { |key, _| key == name }
       @formats = @formats.reject { |(sheet_name, _row, _column), _style| sheet_name == name }.freeze
       @comments = @comments.reject { |(sheet_name, _row, _column), _text| sheet_name == name }.freeze
@@ -847,13 +850,47 @@ module Rukbat
     end
 
     def source_digest_for(path)
-      File.expand_path(path) == @source_path ? @source_digest : :absent
+      @sources.fetch(File.expand_path(path), :absent)
     end
 
     private
 
     def bind_source(path, digest)
-      @source_path, @source_digest = File.expand_path(path).freeze, digest
+      @sources = @sources.merge(File.expand_path(path) => digest)
+    end
+
+    # The file to copy what Rukbat does not show from, as long as its cells are where they were.
+    def keep_template(path) = @template = [File.expand_path(path).freeze, @layout].freeze
+    def template = (@template.first if @template&.last.equal?(@layout))
+    def template_moved?(path) = !@template.nil? && template.nil? && @template.first == File.expand_path(path)
+
+    def load_sheets(contents, names)
+      @sheets = contents.transform_values do |found|
+        update_sheet(Denebola::Sheet.new, found.inputs.map { |(row, column), input| [row - 1, column - 1, own_input(input)] })
+      end
+      @frozen_panes = contents.transform_values { {rows: 1, columns: 1}.freeze }.freeze
+      @constant_names, @names = names.partition { |_name, target| target.is_a?(String) }.map { |found| found.to_h.freeze }
+      @formats = contents.flat_map { |name, found| found.formats.map { |cell, format| [[name, *cell].freeze, {number_format: format}.freeze] } }.to_h.freeze
+      @comments = contents.flat_map { |name, found| found.comments.map { |cell, text| [[name, *cell].freeze, text.freeze] } }.to_h.freeze
+      @print_areas = contents.transform_values(&:print_area).compact.freeze
+      rebuild_engine({})
+    end
+
+    def all_names = @constant_names.merge(@names)
+    def array_area(reference) = @engine.array_area(reference)
+
+    # The inputs and number formats of a sheet by one-based [row, column].
+    def cells_of(name)
+      current = @sheets.fetch(name)
+      inputs = {}
+      if current.row_count.positive? && current.column_count.positive?
+        current.each_in(0, 0, current.row_count - 1, current.column_count - 1) { |point, input| inputs[[point.row + 1, point.column + 1]] = input }
+      end
+      formats = @formats.filter_map do |(sheet_name, row, column), style|
+        format = style[:number_format]
+        [[row, column], format] if sheet_name == name && format && format != "General"
+      end
+      [inputs, formats.to_h]
     end
 
     # Results by zero-based position. Unlike the inputs, these include spilled cells.
@@ -1040,11 +1077,11 @@ module Rukbat
     # Only the two sheet tables are changed in place; the rest is replaced on every edit.
     def snapshot = [@sheets.dup, @calculated.dup, @active_sheet, @names, @formats, @comments,
       @conditional_formats, @hidden_rows, @hidden_columns, @frozen_panes, @print_areas,
-      @input_validations]
+      @input_validations, @layout]
 
     def restore(state)
       @sheets, calculated, @active_sheet, @names, @formats, @comments, @conditional_formats, @hidden_rows,
-        @hidden_columns, @frozen_panes, @print_areas, @input_validations = state
+        @hidden_columns, @frozen_panes, @print_areas, @input_validations, @layout = state
       rebuild_engine(calculated)
     end
 
@@ -1056,7 +1093,7 @@ module Rukbat
       return restore(state) if changed.length * 2 > sheets.each_value.sum { |current| current.cell_count }
 
       @sheets, _calculated, @active_sheet, _names, @formats, @comments, @conditional_formats, @hidden_rows,
-        @hidden_columns, @frozen_panes, @print_areas, @input_validations = state
+        @hidden_columns, @frozen_panes, @print_areas, @input_validations, @layout = state
       reset_inputs(changed) unless changed.empty?
     end
 
@@ -1086,7 +1123,7 @@ module Rukbat
     def rebuild_engine(calculated = @calculated)
       @engine = Furud::Engine.new
       @engine.sheet_names = @sheets.keys
-      @names.each { |name, area| @engine.define_name(name, area) }
+      all_names.each { |name, area| @engine.define_name(name, area) }
       @calculated = @sheets.to_h { |name, _sheet| [name, calculated.fetch(name) { Denebola::Sheet.new }] }
       @sheets.each do |name, current|
         next if current.row_count.zero? || current.column_count.zero?
@@ -1313,6 +1350,7 @@ module Rukbat
     end
 
     def adjust_metadata(type, at, count, sheet)
+      @layout = Object.new
       @formats = move_cell_metadata(@formats, type, at, count, sheet).freeze
       @comments = move_cell_metadata(@comments, type, at, count, sheet).freeze
       @hidden_rows = move_hidden_indices(@hidden_rows, type, at, count, sheet, :rows).freeze

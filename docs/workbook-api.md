@@ -120,10 +120,11 @@ rectangle; duplicate removal deletes entire duplicate sheet rows.
 book = Rukbat::CSVFile.read("sales.csv", hint: "Windows-31J")
 Rukbat::CSVFile.write(book, "sales-export.csv")
 Rukbat::CSVFile.write(book, "formulas.tsv", delimiter: :tsv, values: :input)
+Rukbat::XLSXFile.write(book, "sales.xlsx")
 Rukbat::PDFFile.write(book, "report.pdf", font: "/path/to/font.ttf")
 ```
 
-File methods default to the active sheet. CSV/TSV does not store workbook
+CSV/TSV and PDF methods default to the active sheet; XLSX holds all sheets. CSV/TSV does not store workbook
 metadata; see [files and limits](files.md) for preservation and export bounds.
 
 Invalid workbook operations raise `Rukbat::Error`. Invalid option values can

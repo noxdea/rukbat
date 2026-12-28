@@ -4,7 +4,7 @@ description: Install Rukbat, open a CSV file, and calculate your first total.
 permalink: /docs/
 ---
 
-Rukbat opens CSV and TSV files in a desktop editor or an interactive terminal.
+Rukbat opens CSV, TSV, and XLSX files in a desktop editor or an interactive terminal.
 The same workbook is available through Ruby for scripts and applications.
 This walkthrough starts with a small CSV file.
 
@@ -75,12 +75,13 @@ Use **Undo** or **Ctrl+Z / Cmd+Z** to undo workbook changes;
 **CSV/TSV saves only the active sheet, with calculated formula values.**
 Reopening the example shows the saved total as a number, rather than a formula.
 Formatting, other sheets, comments, named ranges, and validation rules are
-session data and are not preserved. Read [files and exports](files.md) before
+session data and are not preserved. Save to a path that ends in `.xlsx` to keep
+all sheets and formulas. Read [files and exports](files.md) before
 using Rukbat for a workbook you need to reopen.
 
 ## Where to go next
 
 - [Using the editor](usage.md): selection, toolbars, pivots, and shortcuts.
 - [Formulas and references](formulas.md): ranges, completion, and multiple sheets.
-- [Files, exports, and limits](files.md): CSV/TSV, PDF, and troubleshooting.
+- [Files, exports, and limits](files.md): XLSX, CSV/TSV, PDF, and troubleshooting.
 - [Workbook API](workbook-api.md): create and manipulate a workbook from Ruby.

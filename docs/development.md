@@ -51,6 +51,7 @@ checks; inspect the scripts in `bench/` for workloads and thresholds.
 | `CellSource` | Adapter that lets a separate Furud engine read a workbook's inputs. |
 | `GridView` / Zaniah | Virtualized grid, editing controls, and chart rendering. |
 | `CSVFile` / Menkar / Xamidimura | Encoding detection, import, and source-revision checks. |
+| `XLSXFile` / Lesath | XLSX import, and export into a copy of the opened file. |
 | `PDFFile` / Okab | Searchable PDF output from Zaniah vector recordings. |
 | Spica | Formula-function completion. |
 

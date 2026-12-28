@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "digest"
-require "tempfile"
 
 module Rukbat
   module CSVFile
@@ -44,7 +43,7 @@ module Rukbat
       raise Error, "CSV export exceeds #{MAX_EXPORT_CELLS} cells" if exported_cells > MAX_EXPORT_CELLS
 
       digest = Digest::SHA256.new
-      write_atomically(path, expected_digest) do |file|
+      AtomicFile.write(path, expected_digest, "CSV") do |file|
         rows.times do |row|
           row_cells = Array.new(columns) do |column|
             input = current[row, column]
@@ -92,39 +91,5 @@ module Rukbat
       end
     end
     private_class_method :delimiter_for
-
-    def write_atomically(path, expected_digest)
-      target = File.expand_path(path)
-      Tempfile.create([".rukbat-", ".tmp"], File.dirname(target), binmode: true) do |file|
-        yield file
-        file.flush
-        file.fsync
-        stat = begin
-          File.lstat(target)
-        rescue Errno::ENOENT
-          nil
-        end
-        raise Error, "CSV target must be a regular file" if stat && !stat.file?
-        if expected_digest == :absent && stat
-          raise Error, "CSV file appeared since the workbook was opened"
-        elsif expected_digest.is_a?(String) && (!stat || Xamidimura::SourceRevision.file_digest(target) != expected_digest)
-          raise Error, "CSV file changed since it was loaded"
-        end
-
-        mode = stat ? stat.mode & 0o7777 : 0o666 & ~File.umask
-        # ponytail: the digest check is advisory; an external writer racing the final rename needs OS-specific compare-and-swap locking.
-        file.chmod(mode)
-        file.close
-        AtomicFile.install(file.path, target, replace: expected_digest != :absent)
-      end
-      begin
-        File.open(File.dirname(target), "r", &:fsync)
-      rescue SystemCallError, IOError
-        # Directory fsync is unavailable on some supported platforms.
-      end
-    rescue Errno::ENOENT
-      raise Error, "CSV target directory does not exist"
-    end
-    private_class_method :write_atomically
   end
 end

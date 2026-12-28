@@ -1,5 +1,5 @@
 title: Rukbat
-description: Ruby spreadsheet editor with sparse sheets, live formulas, and CSV/TSV workflows.
+description: Ruby spreadsheet editor with sparse sheets, live formulas, and CSV, TSV, and XLSX files.
 url: https://noxdea.github.io
 baseurl: /rukbat
 repository: noxdea/rukbat
