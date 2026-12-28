@@ -74,6 +74,9 @@ book.set(1, 1, "='Annual Plan'!A1+2", sheet: "Sheet1")
 book[1, 1, sheet: "Sheet1"] # => 27
 ```
 
+`SHEETS()` counts the sheets, and `SHEET("Annual Plan")` returns the position of
+one. Both follow sheets that you add, rename, or remove.
+
 ## Named ranges
 
 Select a cell or range, enter a name such as `TaxRate` or `Sales`, and choose

@@ -104,6 +104,24 @@ RSpec.describe Rukbat::Workbook do
     expect(workbook.format_at(1, 1)).to eq(bold: true)
   end
 
+  it "calculates with the sheets of the workbook" do
+    workbook = described_class.from_rows([["=SHEETS()", "=SHEET(\"Data\")", "=INDIRECT(\"Data!A1\")"]])
+    results = -> { (1..3).map { |column| workbook[1, column, sheet: workbook.sheet_names.first].then { |value| value.is_a?(Furud::ErrorValue) ? value.to_s : value } } }
+    expect(results.call).to eq([1, "#N/A", "#REF!"])
+
+    workbook.add_sheet("Data")
+    workbook.set(1, 1, 7)
+    expect(results.call).to eq([2, 2, 7])
+    workbook.rename_sheet("Data", "Other")
+    expect(results.call).to eq([2, "#N/A", "#REF!"])
+    workbook.undo
+    expect(results.call).to eq([2, 2, 7])
+    workbook.remove_sheet("Data")
+    expect(results.call).to eq([1, "#N/A", "#REF!"])
+    2.times { workbook.undo }
+    expect(results.call).to eq([2, 2, nil])
+  end
+
   describe "#rename_sheet" do
     subject(:workbook) do
       described_class.from_rows([[2, "=Sheet1!A1+A1"]]).tap do |book|

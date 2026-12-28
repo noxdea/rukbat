@@ -54,6 +54,7 @@ module Rukbat
       @input_validations = [].freeze
       @change_observers = []
       @engine = Furud::Engine.new
+      @engine.sheet_names = @sheets.keys
       @source_path = nil
       @source_digest = :absent
     end
@@ -90,6 +91,8 @@ module Rukbat
       @calculated = @calculated.merge(name => Denebola::Sheet.new)
       @frozen_panes = @frozen_panes.merge(name => {rows: 1, columns: 1}.freeze).freeze
       @active_sheet = name
+      @engine.sheet_names = @sheets.keys
+      update_calculated(@engine.recalculate)
       notify_cells_changed(nil)
       name
     end
@@ -413,6 +416,7 @@ module Rukbat
         @sheets = @sheets.merge(name => updated)
         @calculated = @calculated.merge(name => Denebola::Sheet.new)
         @frozen_panes = @frozen_panes.merge(name => {rows: 1, columns: 1}.freeze).freeze
+        @engine.sheet_names = @sheets.keys
         prepared.each { |_row, _column, value, ref| @engine.set(ref, value) unless value.nil? }
         changed = @engine.recalculate
       rescue StandardError => error
@@ -1081,6 +1085,7 @@ module Rukbat
     # costs more than comparing them.
     def rebuild_engine(calculated = @calculated)
       @engine = Furud::Engine.new
+      @engine.sheet_names = @sheets.keys
       @names.each { |name, area| @engine.define_name(name, area) }
       @calculated = @sheets.to_h { |name, _sheet| [name, calculated.fetch(name) { Denebola::Sheet.new }] }
       @sheets.each do |name, current|
