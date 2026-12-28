@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3 — 2026-12-28
 
 - Open and save XLSX workbooks with `rukbat book.xlsx` or `Rukbat::XLSXFile`: all sheets, formulas, number formats, named ranges, and print areas. Fonts, column widths, charts, and the rest of the file stay as they were. **Export XLSX** writes a copy of any workbook.
 - Save a workbook to the file it was opened from after writing it to another one, which was refused.
