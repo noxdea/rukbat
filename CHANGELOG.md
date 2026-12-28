@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 — 2026-12-28
 
 - Undo and redo an edit of a large sheet, or refuse an invalid value in it, about 15 times as fast. In a sheet of 100,000 cells, an undo took 4 seconds.
 - Open a large sheet in about a third less time, and one without formulas in a fifth less again.
