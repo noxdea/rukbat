@@ -20,7 +20,7 @@ module Rukbat
       @rendered_cells = {}
       @editing_cell = @inline_buffer = @inline_editor = nil
       @typing = false # The edit replaced the cell by typing, so arrow keys leave it.
-      @entry_column = @pending_fill = @focus_next = nil
+      @entry_column = @pending_fill = @focus_next = @completed = nil
       @formula_field = UI::TextField.new("")
       @formula_field.on_change do |text, cx|
         update_completion(text)
@@ -34,7 +34,7 @@ module Rukbat
       @apply_button = UI::Button.new("Apply", size: :sm).on_click { apply_edit }
       @save_button = UI::Button.new("Save", size: :sm, variant: :secondary).on_click { save }
       @undo_button = UI::Button.new("Undo", size: :sm, variant: :ghost).on_click { undo }
-      @redo_button = UI::Button.new("Redo", size: :sm, variant: :ghost).on_click { redo }
+      @redo_button = UI::Button.new("Redo", size: :sm, variant: :ghost).on_click { self.redo } # A bare redo is the keyword, which repeats the block forever.
       @add_sheet_button = UI::Button.new("+ Sheet", size: :sm, variant: :secondary).on_click { add_sheet }
       @number_button = UI::Button.new("#,##0.00", size: :sm, variant: :ghost).on_click { apply_format(number_format: "#,##0.00") }
       @percent_button = UI::Button.new("%", size: :sm, variant: :ghost).on_click { apply_format(number_format: "0.00%") }
@@ -52,7 +52,8 @@ module Rukbat
       @border_button = UI::Button.new("Border", size: :sm, variant: :ghost).on_click do
         apply_format(border_color: "#7F8793", border_width: 1)
       end
-      @sort_button = UI::Button.new("Sort ↑", size: :sm, variant: :ghost).on_click { sort_selection }
+      @sort_ascending = true
+      @sort_button = sort_button
       @filter_field = UI::TextField.new("")
       @filter_button = UI::Button.new("Filter", size: :sm, variant: :ghost).on_click { apply_filter }
       @clear_filter_button = UI::Button.new("Show all", size: :sm, variant: :ghost).on_click { clear_filter }
@@ -91,7 +92,6 @@ module Rukbat
       @name_button = UI::Button.new("Name range", size: :sm, variant: :ghost).on_click { name_selection }
       @rename_sheet_button = UI::Button.new("Rename sheet", size: :sm, variant: :ghost).on_click { rename_sheet }
       @highlight_button = UI::Button.new("> 0", size: :sm, variant: :ghost).on_click { highlight_positive }
-      @sort_ascending = true
       @filter_hidden_rows = []
       @applied_hidden_rows = []
       @applied_hidden_columns = []
@@ -119,6 +119,8 @@ module Rukbat
       settle_focus(cx.dispatcher)
       layout = super
       select_first_cell(cx.dispatcher)
+      @formula_field.focus_handle.on_action.call(:document_end) if @completed
+      @completed = nil
       layout
     ensure
       if @rendered_cells_used
@@ -394,13 +396,17 @@ module Rukbat
       false
     end
 
+    def sort_button
+      UI::Button.new(@sort_ascending ? "Sort ↑" : "Sort ↓", size: :sm, variant: :ghost).on_click { sort_selection }
+    end
+
     def sort_selection
       clear_filter
       top, left, bottom, right = selected_coordinates
       by = left
       @workbook.sort(top, left, bottom, right, by: by, ascending: @sort_ascending)
       @sort_ascending = !@sort_ascending
-      @sort_button.text = @sort_ascending ? "Sort ↑" : "Sort ↓" if @sort_button.respond_to?(:text=)
+      @sort_button = sort_button
       @status = "Sorted #{cell_address(top, left)}:#{cell_address(bottom, right)}"
       sync_formula_field
       request_frame
@@ -572,6 +578,7 @@ module Rukbat
     end
 
     def edit_structure(operation)
+      clear_filter
       top, left, bottom, right = selected_coordinates
       if operation == :insert_rows || operation == :delete_rows
         start = top
@@ -1042,8 +1049,10 @@ module Rukbat
 
       text = @formula_field.value
       value = text.byteslice(0, text.bytesize - token.bytesize) + @completion_candidate
-      @formula_field.buffer.replace(0...@formula_field.buffer.bytesize, value.encode(Encoding::UTF_8))
+      [@formula_field.buffer, @inline_buffer].compact.each { |buffer| buffer.replace(0...buffer.bytesize, value.encode(Encoding::UTF_8)) }
       update_completion(value)
+      @completed = true
+      @focus_next = @formula_field
       request_frame
     end
 
@@ -1174,10 +1183,10 @@ module Rukbat
     end
 
     def add_sheet
+      clear_filter
       index = @workbook.sheet_names.length + 1
-      name = "Sheet#{index}"
-      index += 1 while @workbook.sheet_names.include?(name)
-      @workbook.add_sheet(name)
+      index += 1 while @workbook.sheet_names.include?("Sheet#{index}")
+      name = @workbook.add_sheet("Sheet#{index}")
       sync_grid_visibility
       sync_frozen_panes
       @active_cell = [1, 1]

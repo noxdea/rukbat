@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Press **Redo** without freezing the window. The button never came back; the keys worked.
+- Add a sheet when a sheet already has the next number, such as after **Sheet1** was removed. The window froze.
+- Put a completed function name into the cell that is being edited, and continue typing after it. The cell kept the unfinished name, and in the formula bar the caret stayed inside the name.
+- Show **Sort ↓** when the next sort is descending.
+- Show the filtered rows again after rows or columns are inserted or deleted, or a sheet is added, as sorting does. The filter went on hiding rows by their old numbers.
+- Use conditional formats in `Workbook#presentation_at`, and change cells with `Workbook#set` and `Workbook#clear`, when the sheet is a Symbol or the coordinates are Strings, which the other methods accept.
+
 ## 0.4.3 — 2026-12-28
 
 - Open and save XLSX workbooks with `rukbat book.xlsx` or `Rukbat::XLSXFile`: all sheets, formulas, number formats, named ranges, and print areas. Fonts, column widths, charts, and the rest of the file stay as they were. **Export XLSX** writes a copy of any workbook.

@@ -176,6 +176,7 @@ module Rukbat
     def set(row, column, value, sheet: @active_sheet)
       value = own_input(value)
       ref = reference(row, column, sheet)
+      row, column = ref.row, ref.column
       current = input_at(row, column, sheet: ref.sheet)
       return clear(row, column, sheet: ref.sheet) if value.nil?
 
@@ -252,6 +253,7 @@ module Rukbat
 
     def clear(row, column, sheet: @active_sheet)
       ref = reference(row, column, sheet)
+      row, column = ref.row, ref.column
       return self if input_at(row, column, sheet: ref.sheet).nil?
 
       @engine.clear(ref)
@@ -648,11 +650,12 @@ module Rukbat
     end
 
     def presentation_at(row, column, sheet: @active_sheet)
-      value = self[row, column, sheet: sheet]
+      ref = reference(row, column, sheet)
+      value = @engine.value(ref)
       format = format_at(row, column, sheet: sheet)
       text, number_style = Furud::Format.apply(value,
         Furud::Format.parse(format.fetch(:number_format, "General")))
-      style = format.merge(conditional_style_at(row, column, value, sheet: sheet))
+      style = format.merge(conditional_style_at(ref, value))
       section_color = COLORS[number_style[:color]]
       style = style.merge(color: section_color) if section_color && !style.key?(:color)
       [text, style.freeze]
@@ -1325,10 +1328,10 @@ module Rukbat
       end.freeze
     end
 
-    def conditional_style_at(row, column, value, sheet:)
+    def conditional_style_at(ref, value)
       @conditional_formats.each_with_object({}) do |rule, style|
         area = rule[:area]
-        next unless area.sheet == sheet && row.between?(area.top, area.bottom) && column.between?(area.left, area.right)
+        next unless area.sheet == ref.sheet && ref.row.between?(area.top, area.bottom) && ref.column.between?(area.left, area.right)
         next unless conditional_match?(value, rule[:operator], rule[:value])
 
         style.merge!(rule[:style])
