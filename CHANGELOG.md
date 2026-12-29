@@ -8,6 +8,7 @@
 - Show **Sort ↓** when the next sort is descending.
 - Show the filtered rows again after rows or columns are inserted or deleted, or a sheet is added, as sorting does. The filter went on hiding rows by their old numbers.
 - Use conditional formats in `Workbook#presentation_at`, and change cells with `Workbook#set` and `Workbook#clear`, when the sheet is a Symbol or the coordinates are Strings, which the other methods accept.
+- Insert rows and columns when a formula refers to a whole column or row, such as `A1:A1048576`. This raised `NoMethodError` and left the sheet half changed. Requires Furud 0.2.3.
 
 ## 0.4.3 — 2026-12-28
 

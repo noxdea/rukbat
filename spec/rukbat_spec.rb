@@ -332,6 +332,21 @@ RSpec.describe Rukbat::Workbook do
     expect(workbook[6, 1]).to eq(9)
   end
 
+  it "inserts rows and columns when formulas use a whole column or row" do
+    workbook.set(1, 2, 3).set(2, 2, 4).set(9, 1, 5)
+    workbook.set(1, 4, "=SUM(B1:B1048576)").set(1, 5, "=SUM(A9:XFD9)")
+    formulas = -> { [4, 5, 6].filter_map { |column| [workbook.formula(1, column), workbook[1, column]] if workbook.formula(1, column) } }
+
+    workbook.insert_rows(2)
+    expect(formulas.call).to eq([["=SUM(B1:B1048576)", 7], ["=SUM(A10:XFD10)", 5]])
+
+    workbook.insert_columns(2)
+    expect(formulas.call).to eq([["=SUM(C1:C1048576)", 7], ["=SUM(A10:XFD10)", 5]])
+
+    2.times { workbook.undo }
+    expect(formulas.call).to eq([["=SUM(B1:B1048576)", 7], ["=SUM(A9:XFD9)", 5]])
+  end
+
   it "replaces deleted cell references with #REF! and moves column data" do
     workbook.set(4, 1, 9)
     workbook.set(1, 2, "=A4")
